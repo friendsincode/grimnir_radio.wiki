@@ -4,6 +4,63 @@
 
 ---
 
+## 1.7.0 — 2026-02-01
+
+### Phase 8: Advanced Scheduling (Complete)
+
+This release completes the entire Phase 8 Advanced Scheduling feature set.
+
+#### Features
+
+- **Shows & Instances**: Recurring shows with RRULE patterns, instance materialization
+- **Calendar UI**: Visual day/week/month views with drag-and-drop scheduling
+- **Validation**: Conflict detection, gap detection, DJ double-booking prevention
+- **Templates**: Save/apply schedule templates, version history with rollback
+- **DJ Self-Service**: Availability management, schedule requests, approval workflow
+- **Notifications**: Show reminders, schedule change alerts, request status updates
+- **Public Schedule**: No-auth API, embeddable widgets, now-playing display
+- **Analytics**: Show performance, time slot analysis, scheduling suggestions
+- **Syndication**: Network shows, station subscriptions, delayed broadcast
+- **Underwriting**: Sponsor management, obligation tracking, spot scheduling
+- **Export**: iCal/ICS format for calendar integration
+
+#### New API Endpoints
+
+See the full [API Reference](API-Reference) for details on 50+ new endpoints.
+
+#### Database Changes
+
+Adds 21 new tables via AutoMigrate (backward compatible).
+
+---
+
+## 1.3.0 — 2026-02-01
+
+### Breaking Changes
+- **API Key Authentication**: Replaced JWT login-based API authentication with API key authentication
+  - Removed `POST /api/v1/auth/login` and `POST /api/v1/auth/refresh` endpoints
+  - API requests now use `X-API-Key: <key>` header instead of `Authorization: Bearer <jwt>`
+  - Users generate API keys from their profile page in the web dashboard
+  - API keys have configurable expiration (30 days, 90 days, 180 days, or 1 year max)
+  - Key format: `gr_<32 random chars>` (e.g., `gr_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6`)
+
+### Features
+- **API Key Management UI**: Added API key management to profile page
+  - Generate new API keys with custom names and expiration
+  - View existing keys (prefix, creation date, last used, expiration)
+  - Revoke individual API keys
+  - One-time display of full key on creation (not stored in cleartext)
+
+### Migration Guide
+If you have scripts or applications using the old JWT-based API:
+1. Log into the web dashboard
+2. Go to Profile → API Keys
+3. Generate a new API key with appropriate expiration
+4. Replace `Authorization: Bearer $TOKEN` header with `X-API-Key: YOUR_API_KEY`
+5. Remove any login/refresh token logic from your code
+
+---
+
 ## 1.2.26 — 2026-02-01
 
 ### API Documentation
