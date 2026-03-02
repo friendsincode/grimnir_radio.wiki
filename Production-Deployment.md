@@ -1,7 +1,7 @@
 # Grimnir Radio Production Deployment Guide
 
-**Version:** 1.0
-**Last Updated:** 2026-01-22
+**Version:** 1.18.64
+**Last Updated:** 2026-03-02
 **Target Platforms:** Docker Compose, Kubernetes, Bare Metal
 
 This guide covers deploying Grimnir Radio to production environments with best practices for security, reliability, and performance.
@@ -71,9 +71,9 @@ This guide covers deploying Grimnir Radio to production environments with best p
 - **Bandwidth:** 10 Mbps minimum per concurrent stream (25-50 Mbps recommended)
 - **Latency:** < 50ms between components
 - **Firewall Rules:**
-  - Inbound: 80/443 (HTTP/HTTPS), 8000-8100 (Icecast mounts)
+  - Inbound: 80/443 (HTTP/HTTPS), 8080 (API), 8088 (built-in stream relay)
   - Outbound: 80/443 (CDN/webstreams), 1935 (RTMP if used)
-  - Internal: 5432 (PostgreSQL), 6379 (Redis), 9091 (Media engine gRPC)
+  - Internal: 5432 (PostgreSQL), 6379 (Redis), 9091 (Media engine gRPC), 9000 (Prometheus metrics)
 
 ### Supported Operating Systems
 
@@ -405,9 +405,9 @@ sudo systemctl restart redis-server
 #### Build and Install Grimnir Radio
 
 ```bash
-# Install Go 1.22
-wget https://go.dev/dl/go1.22.0.linux-amd64.tar.gz
-sudo tar -C /usr/local -xzf go1.22.0.linux-amd64.tar.gz
+# Install Go 1.24
+wget https://go.dev/dl/go1.24.0.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf go1.24.0.linux-amd64.tar.gz
 export PATH=$PATH:/usr/local/go/bin
 
 # Clone and build
@@ -1108,6 +1108,6 @@ docker run -d \
 
 ---
 
-**Document Version:** 1.0
-**Last Updated:** 2026-01-22
-**License:** MIT
+**Document Version:** 1.18.64
+**Last Updated:** 2026-03-02
+**License:** AGPL-3.0-or-later

@@ -1,11 +1,11 @@
 # Grimnir Radio Roadmap
 
-**Current Version:** 1.7.0
-**Last Updated:** 2026-02-01
+**Current Version:** 1.18.64
+**Last Updated:** 2026-03-02
 
 ---
 
-## Version 1.7.0 (Current Release)
+## Version 1.18.x (Current Release Series)
 
 ### Core Features (Complete)
 - Core radio automation functionality
@@ -21,6 +21,8 @@
 - Turn-key Docker Compose deployment
 - Nix packages (Basic, Full, Dev flavors)
 - Migration tools (AzuraCast, LibreTime)
+- Built-in HTTP stream relay (port 8088) with ICY and HLS support
+- HLS metadata polling and stream auto-detection (HLS vs ICY)
 
 ### Phase 8: Advanced Scheduling (Complete)
 
@@ -52,29 +54,6 @@ All Phase 8 milestones have been implemented:
 
 ---
 
-## Version 1.8.0 (Planned)
-
-### Audio Fingerprinting & Duplicate Detection
-**Priority:** High
-
-Implement audio fingerprinting to detect true duplicate audio files regardless of metadata differences.
-
-**Features:**
-- Generate audio fingerprints on upload using Chromaprint/AcoustID
-- Store fingerprints in database for comparison
-- Admin dashboard for duplicate review
-- Side-by-side comparison with audio preview
-- Configurable similarity threshold
-- Auto-reject exact duplicates option
-
-### Other 1.8.0 Features
-- Bulk media import from folder
-- Improved waveform visualization with zoom
-- Enhanced analytics with CSV export
-- Audit logging for sensitive operations
-
----
-
 ## Version 2.0.0 (Future)
 
 - Multi-tenant support (separate organizations)
@@ -91,6 +70,28 @@ Implement audio fingerprinting to detect true duplicate audio files regardless o
 
 ## Recent Releases
 
+### 1.18.x Series (2026-02)
+
+Bug fixes and reliability improvements to the webstream relay subsystem, including:
+
+- **v1.18.64**: Current release — stability improvements
+- **v1.18.62**: HLS metadata polling implemented; now-playing API reflects HLS stream info
+- **v1.18.61**: Fall back to icy-name/icy-description headers when StreamTitle is empty
+- **v1.18.60**: Update PlayHistory with ICY metadata so now-playing API reflects stream info
+- **v1.18.59**: ICY metadata parsing, crash recovery, failover grace period, index safety fixes
+- **v1.18.58**: Add OriginalFilename/FileModifiedAt to MediaItem
+
+### 1.17.x — 1.8.x Series (2026-01 to 2026-02)
+
+Incremental improvements across the 1.8–1.17 range, including:
+
+- **Webstream relay**: Extensive reliability work — crash recovery, failover grace periods, ICY metadata extraction, stream auto-detection (HLS vs ICY protocol)
+- **HLS support**: Built-in HLS stream relay and metadata polling added
+- **Clock scheduling fixes**: Corrected edge cases in clock template slot compilation and scheduler materialization
+- **Media engine**: gRPC stability improvements, reconnect logic, telemetry accuracy
+- **API hardening**: Input validation, error response consistency, auth edge cases
+- **Bug fixes**: Various executor state machine fixes, orphan scanner improvements, analysis state integrity
+
 ### 1.7.0 (2026-02-01)
 - Complete Phase 8 Advanced Scheduling
 - 50+ new API endpoints
@@ -99,8 +100,8 @@ Implement audio fingerprinting to detect true duplicate audio files regardless o
 - Underwriting management
 
 ### 1.3.0 (2026-02-01)
-- API key authentication (replaced JWT login)
-- API key management UI
+- API key management UI added
+- JWT authentication remains the primary auth mechanism
 
 ### 1.0.0 (2026-01-22)
 - Production-ready release

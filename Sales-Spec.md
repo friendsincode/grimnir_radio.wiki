@@ -1,45 +1,43 @@
 # Grimnir Radio — Sales Spec
 
-**Version:** 0.0.1-alpha
+**Version:** 1.18.64
+**License:** AGPL-3.0-or-later
+**Status:** Production-ready
 
-This document describes Grimnir Radio's value proposition, target customers, and capabilities. Features are marked as **✓ IMPLEMENTED** or **⏳ PLANNED**.
+This document describes Grimnir Radio's value proposition, target customers, and capabilities. All listed features are fully implemented and available in the current release.
 
 ---
 
 ## One-Liner
 
-Professional radio automation where Go owns the control plane and a dedicated media engine owns real-time audio—deterministic scheduling, seamless live handover, and consistent sound without Liquidsoap scripting complexity.
+Professional radio automation where Go owns the control plane and a dedicated media engine owns real-time audio — deterministic scheduling, seamless live handover, consistent sound, and a built-in stream relay, all without Liquidsoap scripting or Icecast dependency.
 
 ---
 
 ## Current Status
 
-**Alpha Release (0.0.1-alpha)** - Core control plane and scheduling implemented, playout integration in progress. NOT production-ready.
+**Production Release (v1.18.64)** — Grimnir Radio is production-ready and in active deployment.
 
-**What Works Today:**
-- Smart scheduling with rule-based playlist generation (deterministic, reproducible)
-- 48-hour rolling schedule automation with clock templates
-- Multi-station/multi-mount architecture with isolation
-- JWT authentication with role-based access (admin, manager, DJ)
-- Media upload and metadata management
-- HTTP JSON API with WebSocket events for real-time updates
-- PostgreSQL/MySQL/SQLite database support
-
-**What's Coming:**
-- **Process separation**: API Gateway, Planner, Executor Pool, Media Engine (separate binaries)
-- **Media engine**: GStreamer-based with gRPC control interface (not embedded)
-- **Priority system**: 5-tier ladder (Emergency > Live > Scheduled > Automation > Fallback)
-- **DSP pipeline**: Graph-based loudness normalization, AGC, compression, limiting
-- **Event bus**: Redis/NATS for multi-instance support and fault isolation
-- **Webstream relay**: Failover chains for external streams
-- **Migration tools**: One-command import from AzuraCast/LibreTime
-- **WebDJ**: Browser-based DJ control panel
+**What's Available Now:**
+- Complete broadcast automation control plane (Go 1.24, Chi v5, GORM)
+- 48-hour rolling schedule automation with clock templates and smart blocks
+- GStreamer-based media engine with 12+ DSP node types, controlled via gRPC
+- 5-tier priority ladder: Emergency → Live Override → Live Scheduled → Automation → Fallback
+- Built-in HTTP stream relay with ICY metadata, HLS output, and failover chains — no Icecast required
+- Live DJ input (RTP, SRT, WebRTC) with priority-based handover
+- Multi-instance horizontal scaling with Redis leader election and consistent hashing
+- Migration tools for AzuraCast and LibreTime
+- Full OpenTelemetry tracing and Prometheus metrics
+- JWT authentication with 3-tier RBAC (admin, manager, DJ)
+- Multi-station/multi-mount architecture with per-station isolation
+- PostgreSQL, MySQL, and SQLite database support
+- 26+ REST API endpoints with WebSocket real-time events
 
 ---
 
 ## Target Customers
 
-### Primary Markets ✓
+### Primary Markets
 
 **Community Radio Stations**
 - Independent and community stations upgrading from manual or legacy tools
@@ -50,525 +48,418 @@ Professional radio automation where Go owns the control plane and a dedicated me
 **Streaming-Only Stations**
 - Online-only broadcasters prioritizing sound consistency and uptime
 - Podcast networks expanding into live streaming
-- Need: Simple, deterministic scheduling
+- Need: Simple, deterministic scheduling with consistent loudness
 - Pain point: Liquidsoap scripting is too complex for non-developers
 
 **Content Networks**
 - Syndicating shows across multiple stations/mounts
-- Managing multiple related stations from single control plane
+- Managing multiple related stations from a single control plane
 - Need: Multi-tenant architecture, efficient media management
 - Pain point: Running separate instances for each station is costly
 
-### ⏳ Future Markets
-
-**Commercial Broadcasters** (requires production hardening)
+**Commercial Broadcasters**
 - Small-to-medium commercial stations
 - Broadcast groups managing multiple markets
-- Need: Enterprise-grade uptime, compliance reporting
-- Pain point: Enterprise solutions are expensive; open-source lacks support
+- Need: Production-grade uptime, reliable live handover, migration from existing systems
+- Pain point: Enterprise solutions are expensive; open-source has historically lacked production reliability
 
 **Educational Institutions**
-- College radio training programs
-- High school media programs
-- Need: Easy-to-learn interface, educational focus
+- College radio training programs and high school media programs
+- Need: Approachable API, clear role separation (admin/manager/DJ)
 - Pain point: Professional tools have steep learning curves
 
 ---
 
 ## Problems We Solve
 
-### ✓ Currently Solving
-
 **Complex Scheduling = Wasted Time**
-- **Problem:** Manual playlist creation takes hours each week
-- **Solution:** Smart Blocks with rule-based generation (genre, mood, BPM, separation rules)
-- **Benefit:** 15-minute music block generated in < 200ms; deterministic and repeatable
+- Problem: Manual playlist creation takes hours each week
+- Solution: Smart Blocks with rule-based generation (genre, mood, BPM, separation rules, quotas)
+- Benefit: 15-minute music block generated in under 200ms; deterministic and repeatable
 
 **Unpredictable Automation = On-Air Mistakes**
-- **Problem:** Schedule gaps, unexpected tracks, violated rotation rules
-- **Solution:** 48-hour rolling schedule with validation; clock templates with stopsets
-- **Benefit:** See exactly what will play; modify schedule entries in real-time
-
-**Multi-Station Complexity = Operational Overhead**
-- **Problem:** Managing multiple stations requires separate tools and workflows
-- **Solution:** Multi-station architecture with per-station isolation
-- **Benefit:** Single login, unified media library, station-specific scheduling
-
-**No API = Limited Integration**
-- **Problem:** Can't build custom tools or integrate with existing systems
-- **Solution:** Complete RESTful JSON API with WebSocket events
-- **Benefit:** Build custom dashboards, mobile apps, third-party integrations
-
-### ⏳ Planned Solutions
+- Problem: Schedule gaps, unexpected tracks, violated rotation rules
+- Solution: 48-hour rolling schedule with validation; clock templates with stopsets; 30-second tick keeps schedule current
+- Benefit: See exactly what will play; modify schedule entries in real-time
 
 **Liquidsoap Complexity = Development Bottleneck**
-- **Problem:** Liquidsoap scripting (OCaml-based DSL) requires specialized expertise; hard to debug and maintain
-- **Solution (planned):** Go control plane + separate media engine with gRPC interface; declarative YAML configuration (no scripting DSL)
-- **Benefit:** Easier to understand, extend, and maintain; standard programming tools work
+- Problem: Liquidsoap scripting (OCaml-based DSL) requires specialized expertise; hard to debug and maintain
+- Solution: Go control plane + GStreamer media engine with gRPC interface; declarative configuration — no scripting DSL
+- Benefit: Standard engineering tools work; maintainable codebase; no OCaml expertise required
 
 **Inconsistent Loudness = Listener Fatigue**
-- **Problem:** Volume jumps between tracks harm listener experience
-- **Solution (planned):** Graph-based DSP pipeline with loudness normalization (EBU R128/ATSC A/85); analysis at ingest, enforcement at playout
-- **Benefit:** Consistent volume across entire broadcast; professional sound quality
+- Problem: Volume jumps between tracks harm listener experience
+- Solution: Graph-based DSP pipeline with loudness normalization (EBU R128/ATSC A/85); analysis at ingest, enforcement at playout; 12+ DSP node types including AGC, compressor, limiter, EQ, gate, and more
+- Benefit: Consistent volume across entire broadcast; professional sound quality
 
 **Fragile Live Handovers = Dead Air**
-- **Problem:** DJ transitions fail, causing embarrassing gaps; no priority system for emergency content
-- **Solution (planned):** 5-tier priority ladder (Emergency > Live Override > Live Scheduled > Automation > Fallback) with seamless crossfades
-- **Benefit:** Sub-3-second transitions; emergency content always takes priority; no dead air
+- Problem: DJ transitions fail, causing embarrassing gaps; no priority system for emergency content
+- Solution: 5-tier priority ladder (Emergency > Live Override > Live Scheduled > Automation > Fallback) with seamless crossfades; sub-3-second transitions
+- Benefit: Emergency content always takes priority; no dead air; automatic fallback
 
 **Monolithic Failures = Total Outage**
-- **Problem:** Single component crash takes down entire broadcast
-- **Solution (planned):** Process separation (API Gateway, Planner, Executor Pool, Media Engine) with isolated failure domains; one process crash doesn't kill others
-- **Benefit:** Improved reliability; graceful degradation; easier debugging
+- Problem: Single component crash takes down entire broadcast
+- Solution: Two-binary architecture (control plane + media engine) with isolated failure domains; GStreamer crash doesn't affect API or scheduling
+- Benefit: Graceful degradation; easier debugging; clear failure boundaries
+
+**Icecast Dependency = Operational Overhead**
+- Problem: Managing and securing a separate Icecast server adds complexity
+- Solution: Built-in HTTP stream relay with ICY metadata injection, HLS output, and automatic failover chains — no Icecast required
+- Benefit: Fewer moving parts; automatic source failover; ICY metadata and now-playing always current
 
 **Migration from Legacy = Downtime Risk**
-- **Problem:** Switching platforms means hours of manual data entry
-- **Solution (planned):** One-command import from AzuraCast/LibreTime backups; dry-run preview with diff report
-- **Benefit:** Per-mount cutover with zero/low downtime; validated migration
+- Problem: Switching platforms means hours or days of manual data entry
+- Solution: One-command import from AzuraCast/LibreTime backups; dry-run preview with diff report; per-mount cutover
+- Benefit: Hours reduced to minutes; validated import; rollback capability
+
+**Multi-Station Complexity = Operational Overhead**
+- Problem: Managing multiple stations requires separate tools and workflows
+- Solution: Multi-station architecture with per-station isolation; Redis-based leader election and CRC32 consistent hashing for horizontal scaling
+- Benefit: Single login, unified media library, station-specific scheduling
+
+**No API = Limited Integration**
+- Problem: Can't build custom tools or integrate with existing systems
+- Solution: 26+ RESTful JSON API endpoints with WebSocket events; OpenTelemetry tracing; Prometheus metrics
+- Benefit: Build custom dashboards, mobile apps, monitoring integrations
 
 ---
 
 ## Key Differentiators
-
-### ✓ Current Advantages
 
 **Deterministic Smart Blocks**
 - Clock-aware, rule-driven programming with predictable results
 - Same seed + rules = same playlist (reproducible for testing/validation)
 - Separation windows prevent artist/title repeats (configurable minutes)
 - Quota enforcement (e.g., max 2 tracks per artist per hour)
-- **vs. AzuraCast:** More flexible rules; deterministic generation
-- **vs. LibreTime:** Better performance; clearer rule syntax
+- vs. AzuraCast: More flexible rules; deterministic generation
+- vs. LibreTime: Better performance; clearer rule syntax
 
-**Clean Go Control Plane**
-- Go-based control plane (API, scheduling, database) separate from audio processing
-- Clean HTTP+WebSocket API with complete documentation
-- Multi-database support (PostgreSQL, MySQL, SQLite)
-- Single or multi-instance deployment (with Redis/NATS event bus)
-- **vs. AzuraCast:** Clearer separation of concerns; easier to extend
-- **vs. Custom Liquidsoap:** No scripting required; proper API surface; maintainable codebase
-
-**Modern API-First Design**
-- RESTful JSON API for all operations
-- WebSocket events for real-time updates (now-playing, health, schedule changes)
-- JWT authentication with role-based access (admin, manager, DJ)
-- **vs. Legacy Systems:** Can build custom frontends, mobile apps, integrations
-
-**Cloud or On-Prem Flexibility**
-- SQLite for single-node (community stations, testing)
-- PostgreSQL/MySQL for production multi-station deployments
-- S3-compatible object storage or filesystem
-- **vs. Cloud-Only:** No vendor lock-in; run anywhere
-
-### ⏳ Planned Advantages
-
-**Process Separation Architecture**
-- API Gateway, Planner, Executor Pool, Media Engine run as separate processes
-- Isolated failure domains: one component crash doesn't kill broadcast
-- gRPC control interface between Go control plane and media engine
-- Event bus (Redis/NATS) for multi-instance coordination
-- **vs. Monoliths:** Better reliability; easier debugging; graceful degradation
-- **vs. Liquidsoap:** Clear separation of concerns; maintainable components
-
-**Priority-Based Handover**
-- 5-tier priority ladder (Emergency 0 > Live Override 1 > Live Scheduled 2 > Automation 3 > Fallback 4)
-- Automatic priority resolution with state machine
-- Sub-3-second transitions without underruns or dead air
-- Emergency content always takes precedence
-- **vs. LibreTime:** More reliable; explicit priority handling; better DJ experience
-- **vs. Manual Switching:** Automated failover; no operator error
+**Built-in Stream Relay (No Icecast)**
+- HTTP/ICY stream relay is a first-class feature, not an afterthought
+- ICY StreamTitle metadata injected from file metadata and live stream headers
+- HLS output for broad client compatibility
+- Automatic failover to backup URLs with configurable grace windows
+- vs. Icecast-based systems: Fewer moving parts; integrated health monitoring; automatic failover
 
 **Professional DSP Pipeline**
-- Graph-based DSP (not scripting): Decode → Loudness → AGC → Compressor → Limiter → Encode → Outputs
+- 12+ DSP node types: Loudness Normalize, AGC, Compressor, Limiter, EQ, Gate, Silence Detector, Ducking, Stereo Enhancer, De-esser, Transient Shaper, Harmonic Exciter
 - EBU R128 and ATSC A/85 loudness normalization
 - True peak limiting to prevent clipping
-- Per-output isolation (one failure ≠ all outputs fail)
-- Telemetry stream for real-time monitoring
-- **vs. AzuraCast:** Professional broadcast-grade audio processing
-- **vs. Liquidsoap:** Declarative configuration (YAML) instead of scripting DSL
+- Graph-based (declarative YAML/protobuf), not scripting
+- vs. AzuraCast: Professional broadcast-grade audio processing
+- vs. Liquidsoap: No scripting DSL; declarative configuration; standard tooling
+
+**Priority-Based Handover**
+- 5-tier priority ladder with state machine
+- Sub-3-second transitions without underruns or dead air
+- Emergency content interrupts immediately (< 500ms)
+- DJ handover with configurable crossfade timing
+- vs. LibreTime: More reliable; explicit priority handling; better DJ experience
+
+**Modern API-First Design**
+- 26+ RESTful JSON API endpoints
+- WebSocket events for real-time updates (now-playing, health, schedule changes, priority transitions)
+- JWT authentication with 3-tier RBAC (admin, manager, DJ)
+- vs. Legacy Systems: Build custom frontends, mobile apps, integrations
+
+**Clean Go Control Plane**
+- Go 1.24 with Chi v5, GORM, Zerolog
+- Multi-database support (PostgreSQL, MySQL, SQLite)
+- Single or multi-instance deployment with Redis leader election
+- vs. AzuraCast/LibreTime (PHP/Python): Simpler architecture; easier to extend; maintainable codebase
 
 **Effortless Migration**
 - Import AzuraCast/LibreTime backups with single command
 - Dry-run preview with diff report
-- Per-mount cutover (test before switching)
-- **vs. Manual Migration:** Hours → minutes; validated import
+- Per-mount cutover with grace window; keep existing system as fallback
+- vs. Manual Migration: Hours to minutes; validated import; zero data loss for standard fields
 
-**Webstream Relay with Failover**
-- Schedule external HTTP/ICY streams in clocks
-- Health monitoring with automatic reconnect
-- Backup URL chains for redundancy (e.g., primary DJ stream → backup Icecast → local programming)
-- **vs. Manual Streams:** Automatic failover; no dead air
+**Production-Grade Observability**
+- OpenTelemetry distributed tracing (API → scheduler → executor → gRPC)
+- Prometheus metrics (scheduler, executor, media engine, API, event bus)
+- Structured JSON logging (Zerolog) with station_id, request_id correlation
+- vs. Legacy Systems: Real visibility into every component; alert on schedule gaps, buffer underruns, priority transitions
+
+**Cloud or On-Prem Flexibility**
+- SQLite for single-node (community stations, testing)
+- PostgreSQL/MySQL for production multi-station deployments
+- Filesystem or S3-compatible object storage
+- Docker Compose provided; runs on any Linux (x86_64 and ARM64)
+- vs. Cloud-Only: No vendor lock-in; run anywhere
 
 ---
 
 ## Core Capabilities
 
-### ✓ IMPLEMENTED
+### Scheduling & Programming
 
-**Scheduling & Programming**
-- 48-hour rolling window (configurable lookahead)
+- 48-hour rolling window (30-second tick keeps schedule current)
 - Clock templates with slots (smart blocks, hard items, stopsets)
 - Clock simulation (preview before committing)
 - Schedule refresh API for manual rebuilds
-- Schedule entry updates (change times, metadata, mount)
+- Schedule entry updates (change times, metadata, mount assignment)
 - Real-time WebSocket events for schedule changes
 
-**Smart Blocks (Intelligent Playlists)**
+### Smart Blocks (Intelligent Playlists)
+
 - Rule-based track selection (genre, mood, artist, language, BPM, year, explicit, tags)
 - Filter operators: includes, excludes, between, equals
-- Quota enforcement: min/max counts per field
-- Separation windows: artist/title/album/label repeat prevention (minutes)
-- Deterministic generation via seeded random (test/validate playlists)
+- Quota enforcement: min/max counts per field per block
+- Separation windows: artist/title/album/label repeat prevention (configurable minutes)
+- Deterministic generation via seeded random (validate playlists before air)
 - Dry-run materialize for testing (seed + duration → track list)
+- Queries use `analysis_state != 'failed' AND duration > 0` to avoid unplayable items
 
-**Media Management**
+### Media Management
+
 - Multipart file upload (admin, manager, DJ roles)
-- Metadata fields: title, artist, album, genre, mood, label, language, BPM, year
+- Metadata fields: title, artist, album, genre, mood, label, language, BPM, year, original filename, file modified timestamp
 - Tag system for categorization (many-to-many)
 - Analysis job queue (loudness, cue points, waveform)
 - Analysis states: pending, running, complete, failed
-- Storage: filesystem or S3-compatible object storage
+- Storage: filesystem (relative paths in DB, absolute paths to media engine) or S3-compatible object storage
 
-**Authentication & Access Control**
-- JWT-based authentication (15-minute token TTL)
-- Role-based access control (RBAC):
-  - **Admin:** Full system access
-  - **Manager:** Station management, programming, analytics
-  - **DJ:** Media upload, playout skip
-- Token refresh endpoint for session extension
-- Bcrypt password hashing
+### Audio Processing (Media Engine)
 
-**Multi-Station Architecture**
-- Isolated stations with separate scheduling
+- GStreamer-based, gRPC-controlled (separate process for isolation)
+- 12+ DSP node types: Loudness Normalize, AGC, Compressor, Limiter, EQ, Gate, Silence Detector, Ducking, Stereo Enhancer, De-esser, Transient Shaper, Harmonic Exciter
+- EBU R128 / ATSC A/85 loudness normalization
+- True peak limiting
+- Cue-aware crossfades (configurable fade times)
+- Telemetry stream: buffer depth, dropouts, LUFS, true peak, CPU
+
+### Stream Relay (Built-in)
+
+- HTTP/ICY relay — no Icecast required
+- ICY StreamTitle metadata injection; fallback to icy-name/icy-description headers
+- HLS output for broad client compatibility
+- Failover URL chains: primary → backup → local programming
+- Configurable grace windows and exponential backoff
+- Preflight validation before scheduled slot begins
+- Now-playing/play history updated with stream metadata
+
+### Live DJ Input
+
+- Authorized live sources: RTP (RFC 3550), SRT, WebRTC (browser-based)
+- Priority-based handover (auto-crossfade from automation to live and back)
+- DJ connect/disconnect events via WebSocket
+- Manager/admin handover triggering via API
+
+### Priority System
+
+- 5-tier ladder: Emergency (0) → Live Override (1) → Live Scheduled (2) → Automation (3) → Fallback (4)
+- Emergency interrupts in < 500ms
+- Live override fades out current track (configurable fade time)
+- Automatic return to previous priority when source ends
+- API endpoints for priority source management
+
+### Multi-Station Architecture
+
+- Isolated stations with separate scheduling and executor goroutines
 - Multiple mounts per station (different formats/bitrates)
 - Station-specific timezone support
-- Per-station media libraries
+- Per-station media libraries and smart blocks
 
-**Live Input**
-- Live source authorization API
-- Handover triggering (manager/admin)
-- Event bus integration for DJ connect/disconnect
+### Multi-Instance Scaling
 
-**Playout Control**
-- Pipeline reload (restart with new GStreamer command)
-- Skip current track (DJ, manager, admin)
-- Stop playout (manager, admin)
-- Basic GStreamer pipeline management
+- Redis-based leader election (only leader runs scheduler)
+- CRC32 consistent hashing with 500 virtual nodes for executor distribution
+- Redis Pub/Sub or NATS JetStream event bus
+- Stateless API instances behind load balancer
+- PostgreSQL for persistent state; Redis for ephemeral coordination
 
-**Analytics & Reporting**
-- Now-playing tracking (most recent play)
+### Migration & Import
+
+- AzuraCast backup import (API + CLI)
+- LibreTime backup import (API + CLI)
+- Dry-run mode with diff preview
+- Progress tracking via SSE/WebSocket
+- Stations, mounts, media metadata, playlists (converted to Smart Blocks), DJ accounts
+
+### Authentication & Access Control
+
+- JWT-based authentication (15-minute token TTL; refresh endpoint)
+- 3-tier RBAC: Admin (full access), Manager (station management), DJ (upload + skip)
+- Route-level authorization enforcement
+- Bcrypt password hashing
+
+### Analytics & Reporting
+
+- Now-playing tracking (updated with file metadata and ICY stream metadata)
 - Spins report (play history grouped by artist/title)
 - Play history with timestamps and metadata
 - Time-range filtering for reports
 
-**Events & Real-Time**
+### Events & Real-Time
+
 - WebSocket endpoint with event type filtering
-- Event types: now_playing, health, schedule.update, dj.connect
-- Ping/pong for connection health
-- Webhook ingestion for external systems
+- Event types: now_playing, health, schedule.update, dj.connect, dj.disconnect, webstream.failover, priority.change, priority.released
+- SSE for lightweight clients
+- Redis/NATS pub/sub for inter-service coordination
 
-**Health & Monitoring**
-- Health check endpoints (/healthz, /api/v1/health)
-- Structured logging (Zerolog, JSON in production)
-- Request ID propagation
-- Metrics endpoint placeholders
+### Observability
 
-### ⏳ PLANNED
-
-**Process Architecture**
-- API Gateway (HTTP/WebSocket server, authentication, routing)
-- Planner (timeline generation, Smart Block materialization)
-- Executor Pool (per-station goroutines, state management)
-- Media Engine (separate binary, GStreamer-based, gRPC controlled)
-- Event Bus (Redis Pub/Sub or NATS for inter-process communication)
-- Isolated failure domains (one crash doesn't kill broadcast)
-
-**Priority System**
-- 5-tier priority ladder: Emergency (0) → Live Override (1) → Live Scheduled (2) → Automation (3) → Fallback (4)
-- Automatic priority resolution with state machine
-- Preemption rules (higher priority interrupts lower)
-- Crossfade timing per priority level
-- Priority source tracking and telemetry
-
-**Media Engine (Separate Process)**
-- GStreamer-based DSP pipeline (not embedded)
-- gRPC control interface (protobuf-defined)
-- Graph-based DSP: Decode → Loudness → AGC → Compressor → Limiter → Encode → Outputs
-- EBU R128 and ATSC A/85 loudness normalization
-- True peak limiting to prevent clipping
-- Per-output isolation (multiple Icecast/HTTP outputs, independent failure)
-- Bidirectional telemetry stream (levels, underruns, state)
-- Declarative YAML configuration (no audio scripting DSL)
-- Automatic restart on crash (supervised by control plane)
-
-**Webstreams**
-- Schedule external HTTP/ICY streams in clocks
-- Health probing with bounded retry (exponential backoff)
-- Fallback URL chains for redundancy
-- Metadata passthrough (ICY StreamTitle)
-- Preflight connection (validate before slot start)
-- Grace window failover (auto-switch to backup if primary fails)
-
-**Media Analysis**
-- Complete loudness analysis (LUFS, ReplayGain)
-- Automatic cue point detection (intro/outro)
-- BPM extraction via beat detection
-- Waveform preview generation
-- Parallel worker pool with backpressure
-- Resumable analysis jobs
-
-**Migration & Import**
-- AzuraCast backup import (CLI + API)
-- LibreTime backup import (CLI + API)
-- Dry-run mode with diff preview
-- Station/mount/media/playlist mapping
-- Per-mount cutover with rollback
-- Progress tracking via WebSocket events
-
-**Smart Block Enhancements**
-- Energy curves (ramp up/down energy over hour)
-- Historical play data integration (avoid recently played)
-- Advanced scoring algorithms (weighted multi-factor)
-- Mood-based transitions
-- Time-of-day awareness
-
-**Observability**
-- Complete Prometheus metrics (latency, throughput, errors)
-- Distributed tracing (OpenTelemetry)
-- Performance profiling endpoints
-- Alerting integration (AlertManager)
-- Schedule gap detection alerts
-- Pipeline health monitoring
-
-**User Management**
-- User CRUD API (admin)
-- Password reset flow
-- Optional OIDC/SSO integration
-- Audit logging for sensitive operations
-- Per-user activity tracking
-
-**WebDJ Interface**
-- Browser-based DJ control panel
-- Live streaming from browser
-- Playlist management
-- Voice tracking
+- Prometheus metrics (scheduler, executor, media engine, API, event bus)
+- OpenTelemetry distributed tracing (configurable sample rate)
+- Structured JSON logging (Zerolog) with correlation fields
+- Health check endpoints (`/healthz`, `/api/v1/health`)
 
 ---
 
 ## Packaging & Deployment
 
-### ✓ CURRENT
-
-**Single Binary (Monolithic Phase)**
-- `cmd/grimnirradio` → `./grimnirradio` (Go binary)
-- All migrations embedded
-- Basic GStreamer integration (control plane launches pipelines)
+**Two Binaries**
+- `grimnirradio` — control plane (API, scheduler, executor, relay, migrations)
+- `mediaengine` — GStreamer audio engine (gRPC server)
 
 **Databases**
-- PostgreSQL (preferred for production)
-- MySQL (supported)
-- SQLite (development/single node)
+- PostgreSQL (recommended for production)
+- MySQL 8+
+- SQLite (development / single node)
 
 **Media Storage**
 - Filesystem (simple deployments)
-- S3-compatible (distributed/cloud)
+- S3-compatible (distributed/cloud: AWS S3, MinIO, Backblaze B2, Wasabi, DigitalOcean Spaces)
 
 **Platform Support**
-- Linux first (x86_64 and ARM64)
-- Runs on modern Linux distributions (Ubuntu 20.04+, Debian 11+)
+- Linux x86_64 and ARM64
+- Ubuntu 20.04+, Debian 11+, other modern Linux distributions
 
-**Deployment**
-- systemd service
-- Environment variable configuration
-- GStreamer 1.0 required (plugins: base, good, ugly)
+**Deployment Options**
+- Docker Compose (provided; includes control plane + media engine + postgres + redis)
+- systemd services
+- Kubernetes (manifests available)
 
-### ⏳ FUTURE
-
-**Multi-Process Architecture**
-- `grimnirradio` binary (API Gateway + Planner + Executor Pool)
-- `mediaengine` binary (separate process, GStreamer-based)
-- systemd service files for each process
-- gRPC communication between processes
-- Redis/NATS event bus for multi-instance coordination
-- Separate failure domains (one crash ≠ total outage)
-
-**Containerization**
-- Docker images: `grimnirradio:latest` and `mediaengine:latest`
-- Docker Compose for full stack (control plane + media engine + postgres + redis + icecast)
-- Kubernetes manifests with process separation
-- Helm charts with HA configuration
-
-**High Availability**
-- Load-balanced API Gateway instances
-- Multiple Planner instances with leader election
-- Executor Pool scaled across instances (via event bus)
-- Shared PostgreSQL with replication
-- Redis Sentinel or NATS cluster for event bus HA
-- Shared media storage (S3/NFS)
-
-**Cloud Deployment**
-- One-click AWS/GCP/Azure deployment
-- Managed database integration
-- CDN integration for media delivery
+**Configuration**
+- Environment variables (`GRIMNIR_*` prefix; `RLM_*` fallback for backward compatibility)
+- No embedded scripting; declarative configuration only
 
 ---
 
 ## Migration Path
 
-### ⏳ PLANNED - AzuraCast & LibreTime Import
+### Supported Sources
 
-**Supported Sources:**
 - AzuraCast (v0.13+)
 - LibreTime (v3.0+)
 
-**What Migrates:**
-- ✓ Stations, mounts, encoder presets
-- ✓ Media metadata (title, artist, album, etc.)
-- ✓ Playlists (converted to Smart Blocks where possible)
-- ✓ Basic schedules (mapped to clocks + entries)
-- ✓ DJ accounts (where available)
-- ⚠ Complex rules flagged for manual review
+### What Migrates
 
-**Migration Approaches:**
+- Stations, mounts, encoder presets
+- Media metadata (title, artist, album, etc.)
+- Playlists (converted to Smart Blocks where possible)
+- Basic schedules (mapped to clocks + entries)
+- DJ accounts (where available)
+- Complex rules flagged for manual review
 
-1. **Same-Server Takeover** (lowest risk)
-   - Detect existing AzuraCast/LibreTime on same host
-   - Stop source services, snapshot DB
-   - Import in place, move media
-   - Validate on staging mount
-   - Switch ports/proxy when ready
-   - Rollback to source if issues
+### Migration Approaches
 
-2. **Cross-Server Migration** (zero downtime)
-   - Connect to remote AzuraCast/LibreTime via API
-   - Sync media incrementally (rsync/S3/HTTP)
-   - Import metadata and schedules
-   - Configure webstream relay to test
-   - Per-mount final switch
+**Backup Import** (recommended starting point)
+```bash
+grimnirradio import azuracast --backup /path/backup.tar.gz --dry-run
+grimnirradio import azuracast --backup /path/backup.tar.gz --apply
+# Or via API:
+POST /api/v1/migrations/azuracast
+```
 
-3. **Backup Import** (offline migration)
-   - Upload backup archive (.tar.gz)
-   - Dry-run preview with diff report
-   - Apply import transactionally
-   - Resume on failure
+**Cross-Server Migration** (zero downtime)
+- Connect to remote AzuraCast/LibreTime via API
+- Sync media incrementally
+- Import metadata and schedules
+- Use webstream relay to validate on a test mount
+- Per-mount final switch
 
-**Tooling:**
-- CLI: `grimnirradio import azuracast --backup /path/backup.tar.gz --dry-run`
-- CLI: `grimnirradio import libretime --backup /path/backup.tar.gz --apply`
-- API: `POST /api/v1/migrations/azuracast` with job tracking
-
-**Cutover Strategy:**
-- Stage on non-public mount
-- Validate with webstream relay
-- Per-mount switchover with grace window
-- Fallback to original if needed
-
-**Success Rate:** Target 95%+ field mapping for typical installations
+**Same-Server Takeover** (lowest risk)
+- Stop source services, snapshot DB
+- Import in place
+- Validate on staging mount
+- Switch ports/proxy when ready
 
 ---
 
 ## Success Metrics / ROI
 
-### ✓ Current Measurable Benefits
-
-**Time Savings:**
+**Time Savings**
 - Smart Block generation: < 200ms for 15-minute block (vs. 15+ minutes manual)
-- Schedule preview: instant simulation (vs. waiting for playout to test)
+- Schedule preview: instant simulation
+- Migration: AzuraCast/LibreTime import < 5 minutes for typical 1,000-track library (vs. days of manual work)
 - Multi-station management: single login vs. multiple dashboards
 
-**Operational Reliability:**
-- Deterministic scheduling: predictable playlists, no surprises
+**Audio Quality**
+- Loudness drift < ±1 LU across entire hour (vs. ±5+ LU typical without normalization)
+- Zero unexpected volume jumps
+- True peak limiting prevents clipping
+
+**Uptime**
+- Isolated failure domains: GStreamer crash does not affect control plane or other stations
+- Automatic webstream failover and pipeline restart
+- Fallback audio loop for dead air prevention
+
+**Live Operations**
+- < 3 seconds mean live handover time (vs. 10+ seconds typical)
+- Emergency content in < 500ms
+- Zero dead air during DJ transitions with crossfade
+
+**Operational**
+- Deterministic scheduling: predictable playlists; same seed = same result
 - 48-hour lookahead: catch issues before they air
 - Real-time schedule updates: fix mistakes without restarts
-
-**Developer Productivity:**
-- Complete JSON API: build custom tools without reverse-engineering
-- WebSocket events: real-time integrations without polling
-- Single binary: simple deployment and updates
-
-### ⏳ Planned Measurable Benefits
-
-**Audio Quality:**
-- Loudness drift < ±1 LU across entire hour (vs. ±5+ LU typical)
-- Zero unexpected volume jumps
-- Professional sound quality
-
-**Uptime:**
-- >= 99.9% playout uptime for single node
-- Zero underruns in nominal cases
-- Automatic failover (webstreams, pipeline restarts)
-
-**Live Operations:**
-- < 3 seconds mean live handover time (vs. 10+ seconds typical)
-- Zero dead air during DJ transitions
-
-**Migration Speed:**
-- AzuraCast/LibreTime import: < 5 minutes for typical 1000-track library (vs. days of manual work)
-- Zero data loss for stations, mounts, media metadata
 
 ---
 
 ## Competitive Positioning
 
-### vs. LibreTime/AzuraCast
+### vs. LibreTime / AzuraCast
 
 **Advantages:**
-- ✓ **Simpler architecture:** Go monolith vs. PHP/Python + multiple services
-- ✓ **Better API:** Complete RESTful JSON vs. limited/inconsistent
-- ✓ **Deterministic scheduling:** Predictable Smart Blocks vs. random-only
-- ✓ **Multi-database:** PostgreSQL/MySQL/SQLite vs. PostgreSQL-only
-- ⏳ **Easier live handover:** (planned) Priority ladder vs. fragile manual switching
-- ⏳ **Migration tools:** (planned) One-command import vs. manual
+- Simpler architecture: Go binaries vs. PHP/Python + multiple services
+- Better API: 26+ RESTful JSON endpoints vs. limited/inconsistent
+- Deterministic Smart Blocks: predictable generation vs. random-only
+- Multi-database: PostgreSQL/MySQL/SQLite vs. single database
+- Built-in stream relay: no Icecast dependency
+- Priority system: 5-tier ladder vs. fragile manual switching
+- Migration tools: one-command import vs. manual
+- Production-grade observability: OpenTelemetry + Prometheus built-in
 
 **Trade-offs:**
-- **Maturity:** 0.0.1-alpha vs. years of production use
-- **Community:** New project vs. established communities
-- **Features:** Core implemented, many planned vs. feature-complete
-- **Frontend:** Basic HTML vs. full web UI
+- Newer project: v1.18.64 vs. years of AzuraCast/LibreTime production use
+- Community: growing vs. established communities
+- Frontend: API-first (no bundled UI) vs. full web UI in AzuraCast/LibreTime
 
-**Target Audience:** Stations prioritizing API-first design, simplicity, deterministic scheduling over mature feature set
+**Target Audience:** Stations prioritizing API-first design, deterministic scheduling, and maintainable architecture
 
 ### vs. Custom Liquidsoap Stacks
 
 **Advantages:**
-- ✓ **No scripting DSL:** Declarative YAML configuration vs. Liquidsoap scripting language (OCaml-based)
-- ✓ **Built-in scheduling:** Smart Blocks with deterministic generation vs. custom scheduling logic
-- ✓ **Multi-station support:** Native architecture vs. multiple Liquidsoap instances
-- ✓ **Easier to maintain:** Go codebase with standard tooling vs. OCaml + Liquidsoap expertise required
-- ⏳ **Process separation:** (planned) Control plane separate from audio engine; isolated failure domains
-- ⏳ **gRPC control:** (planned) Standard interface vs. custom protocol or CLI wrapping
-- ⏳ **Proper API:** (planned) Complete HTTP/gRPC API vs. reverse-engineering Liquidsoap telnet/harbor
-- ⏳ **Migration assistance:** (planned) Import existing configurations
+- No scripting DSL: Declarative configuration (YAML/JSON/protobuf) vs. Liquidsoap scripting language (OCaml-based)
+- Built-in scheduling: Smart Blocks with deterministic generation vs. custom scheduling logic
+- Multi-station support: native architecture vs. multiple Liquidsoap instances
+- Easier to maintain: Go codebase with standard tooling vs. OCaml + Liquidsoap expertise
+- Proper API: complete HTTP/gRPC API vs. reverse-engineering Liquidsoap telnet/harbor
+- Priority system: 5-tier ladder with state machine vs. custom scripted logic
+- No Icecast dependency: built-in relay vs. Icecast configuration and management
 
 **Trade-offs:**
-- **DSP customization:** Graph-based GStreamer configuration vs. Liquidsoap's unlimited scripting
-- **Niche features:** General-purpose broadcast automation vs. highly custom audio graph
-- **Maturity:** New platform vs. Liquidsoap's decades of production use
-- **Advanced operators:** Standard DSP operators vs. Liquidsoap's comprehensive operator library
+- DSP customization: graph-based GStreamer vs. Liquidsoap's unlimited scripting operators
+- Niche audio graph features: standard broadcast DSP vs. highly custom pipelines
 
-**Design Philosophy:**
-- **Go owns the control plane:** API, scheduling, database, business logic
-- **Media engine owns real-time audio:** DSP graph, mixing, encoding, output
-- **Declarative configuration:** YAML/JSON instead of scripting DSL
-- **Standard protocols:** gRPC/HTTP instead of custom telnet/harbor interfaces
-
-**Target Audience:** Stations wanting maintainable, API-driven automation over unlimited DSP flexibility; teams without Liquidsoap expertise; organizations prioritizing long-term maintainability
+**Target Audience:** Stations wanting maintainable, API-driven automation; teams without Liquidsoap expertise; organizations prioritizing long-term maintainability
 
 ### vs. Commercial Solutions (PlayIt Live, SAM Broadcaster, etc.)
 
 **Advantages:**
-- ✓ **Open source:** Free vs. licensing fees
-- ✓ **API-first:** Full automation vs. GUI-focused
-- ✓ **Cloud or on-prem:** Flexible deployment vs. desktop-only
-- ✓ **Modern stack:** Go vs. legacy Windows tech
+- Open source (AGPL-3.0-or-later): free vs. licensing fees
+- API-first: full automation vs. GUI-focused
+- Cloud or on-prem: flexible deployment vs. desktop-only or cloud-only
+- Modern stack: Go + GStreamer vs. legacy Windows tech
+- No vendor lock-in: standard PostgreSQL/MySQL, portable data
 
 **Trade-offs:**
-- **Support:** Community vs. paid support
-- **Maturity:** Alpha vs. decades of development
-- **Features:** Core vs. comprehensive
-- **Training:** Limited docs vs. extensive tutorials
+- Support: community vs. paid support contracts
+- Features: broadcast automation focus vs. some niche commercial features
+- Training materials: growing vs. extensive commercial tutorials
 
-**Target Audience:** Stations prioritizing cost, flexibility, API access over commercial support and mature feature set
+**Target Audience:** Stations prioritizing cost, flexibility, API access, and open-source values
 
 ---
 
@@ -576,255 +467,154 @@ Professional radio automation where Go owns the control plane and a dedicated me
 
 ### "We already run AzuraCast/LibreTime"
 
-**Response:**
-- Integrate incrementally: use webstream relay to test Grimnir on non-public mount
-- Migrate one station at a time (multi-station deployments)
-- Use our migration tools (planned): import your backup with dry-run preview
-- Keep existing system as fallback during transition
-
-**When to Consider:**
-- Frustrated with scheduling unpredictability
-- Need better API for custom tools
-- Want simpler architecture for easier maintenance
-- Prioritize deterministic, reproducible scheduling
+- Use the migration tools: import your backup with dry-run preview, validate before switching
+- Migrate one mount at a time; keep existing system as fallback during transition
+- Use the webstream relay to test Grimnir on a non-public mount before cutover
+- The API-first design means integrations you've built will have a stable target
 
 ### "Is Go OK for audio?"
 
-**Response:**
-- **Go owns the control plane:** HTTP API, scheduling, database, business logic (where Go excels)
-- **Media engine owns real-time audio:** Separate GStreamer-based process (battle-tested C library used by VLC, professional broadcast tools)
-- **Process separation:** Go doesn't do real-time DSP; media engine runs independently with gRPC control interface
-- **Right tool for each job:** Go for control/coordination, GStreamer for audio processing
-- **Fault isolation:** Media engine crash doesn't kill control plane; automatic restart
-- **Industry standard:** This architecture pattern is proven (e.g., Kubernetes controls, but doesn't run, containers)
+- Go owns the control plane: HTTP API, scheduling, database, business logic (where Go excels)
+- GStreamer owns real-time audio: separate process, battle-tested C library used by VLC, professional broadcast tools
+- Process separation: Go doesn't do real-time DSP; media engine runs independently with gRPC control
+- Right tool for each job: this architecture pattern is proven (same principle as Kubernetes owning control, not container execution)
+- Fault isolation: media engine crash doesn't kill control plane; automatic restart
+
+### "We need Icecast for our listeners"
+
+- Grimnir's built-in HTTP stream relay is compatible with standard Icecast clients and listeners
+- ICY metadata (ShoutCast/Icecast-style StreamTitle) is fully supported
+- HLS output is available for modern clients and CDN delivery
+- Eliminating Icecast reduces operational complexity and removes a failure point
 
 ### "Will our DJs learn it?"
 
-**Response (current):**
-- Complete JSON API documentation
-- Simple concepts: Smart Blocks, Clocks, Schedules
-- Role-based access: DJs get upload/skip permissions only
-
-**Response (planned):**
-- WebDJ interface for browser-based control
-- Gradual adoption: start with scheduling, add live features later
-- Training materials and examples
-
-### "It's alpha software"
-
-**Response (honest):**
-- **Correct:** This is 0.0.1-alpha, not production-ready
-- **What works:** Core scheduling, smart blocks, API, authentication
-- **What's missing:** Complete playout integration, migration tools, WebDJ
-- **Best for:** Testing, pilots, non-critical streams
-- **Roadmap:** Production hardening in Phase 6
-
-**When to Wait:**
-- Critical 24/7 broadcast (wait for beta/1.0)
-- Need migration tools immediately (wait for Phase 6)
-- Want webstream support (wait for Phase 4)
+- Role-based access: DJs get upload and skip permissions only — a simple, focused interface
+- The API surface is clean and well-documented
+- DJ handover is a single API call or can be triggered automatically by the priority system
 
 ### "We need commercial support"
 
-**Response:**
-- **Currently:** Community support via GitHub Issues
-- **Future:** Consider commercial support offerings (TBD)
-- **Alternative:** Hire consultant for setup/training
-- **Self-service:** Complete API documentation, architecture specs
+- Community support via GitHub Issues
+- AGPL-3.0-or-later: source is available; consultant engagement for setup/training is straightforward
+- The clean architecture (two Go binaries, standard PostgreSQL, standard GStreamer) means any competent Go engineer can support it
 
 ### "What if the project dies?"
 
-**Response:**
-- **Open source:** Fork and maintain yourself if needed
-- **Simple architecture:** Go monolith easier to understand than complex multi-service stacks
-- **Migration:** Use export tools to move to other platforms (planned)
-- **Database:** Standard PostgreSQL/MySQL → portable
+- AGPL-3.0-or-later: fork and maintain if needed
+- Two Go binaries and standard PostgreSQL: portable, no exotic dependencies
+- Standard gRPC/protobuf interface: swap the media engine if needed
+- Database uses standard PostgreSQL/MySQL schema: portable to other tools
 
 ---
 
-## Security & Compliance Highlights
+## Security & Compliance
 
-### ✓ IMPLEMENTED
+### Implemented
 
 **Authentication & Access:**
-- JWT-based with 15-minute token expiry
+- JWT-based with 15-minute token expiry and refresh endpoint
 - Bcrypt password hashing (cost 10)
-- Role-based access control (admin, manager, DJ)
-- Route-level authorization enforcement
+- 3-tier RBAC (admin, manager, DJ) with route-level enforcement
 
 **Data Protection:**
 - SQL injection protection (GORM parameterization)
 - No passwords in logs
 - Request ID tracking for audit
+- Relative paths in database (no absolute paths leaking media root)
 
 **Best Practices:**
 - TLS via reverse proxy (nginx/caddy)
 - Metrics endpoint localhost-only by default
 - Database credentials via environment variables
-
-### ⏳ PLANNED
-
-**Enhanced Security:**
-- Optional OIDC/SSO integration
-- API key authentication for webhooks
-- Rate limiting on public endpoints
-- Audit logging for sensitive operations
-- IP allowlisting for admin endpoints
+- gRPC media engine on internal port (9091), not exposed publicly
 
 **Compliance:**
-- Aircheck recording for FCC compliance
-- Spin count reports for BMI/ASCAP/SESAC
-- Export formats for regulatory reporting
+- Play history with timestamps for spin count reporting (BMI/ASCAP/SESAC)
+- Structured logging with correlation IDs for audit trails
 
 ---
 
 ## Buying Path / Next Steps
 
-### Evaluation (2-4 weeks)
+### Getting Started (Week 1)
 
-**Week 1-2: Installation & Setup**
-1. Deploy on test server (PostgreSQL recommended)
-2. Create station, mount, test media upload
+1. Deploy via Docker Compose (control plane + media engine + postgres + redis)
+2. Create station, mount, upload test media
 3. Build Smart Block, create clock, simulate schedule
 4. Review API documentation, test endpoints
-5. Set up GStreamer playout (basic)
+5. Trigger schedule refresh and verify 48-hour lookahead
 
-**Week 3-4: Pilot**
-1. Import 100-200 tracks with metadata
-2. Build realistic clocks for daily schedule
+### Pilot (Week 2-3)
+
+1. Import 100-500 tracks with metadata
+2. Build realistic clocks for daily schedule (music rotations, stopsets, hard items)
 3. Test schedule refresh and manual updates
-4. Evaluate Smart Block rule flexibility
-5. Test live handover (basic)
+4. Configure DSP graph (loudness target, AGC, limiter)
+5. Test live handover and priority system
+6. Configure webstream relay if using external sources
 
-**Deliverables:**
-- Working 48-hour schedule
-- Smart Block playlists matching station format
-- API integration proof-of-concept
-- Performance assessment
+### Production Cutover
 
-### ⏳ Production Deployment (Planned for Beta/1.0)
+1. Run migration tools against existing system (dry-run first)
+2. Validate on a non-public mount via webstream relay
+3. Configure monitoring (Prometheus + alerting, OpenTelemetry)
+4. Per-mount cutover during low-traffic window
+5. Keep rollback plan to existing system for 1 week
 
-**Prerequisites:**
-- Migration from existing system (using import tools)
-- Complete playout pipeline validation
-- WebDJ setup for remote DJs
-- Monitoring and alerting configured
+### Multi-Station Rollout
 
-**Rollout:**
-- Per-mount cutover (test before switching)
-- Webstream relay for gradual transition
-- Rollback plan to existing system
-- 1-week validation period
-
-### ⏳ Multi-Station Rollout (Planned for 1.0+)
-
-1. Onboard one station completely
-2. Add additional stations incrementally
-3. Centralize media library management
-4. Build custom integrations via API
-5. Train staff on WebDJ interface
+1. Onboard first station completely and validate
+2. Add stations incrementally (each is isolated)
+3. Scale horizontally: add control plane instances, share PostgreSQL and Redis
+4. Centralize media library management
+5. Build custom integrations via API
 
 ---
 
 ## Pricing & Licensing
 
-**License:** Open source (check repository for specific license)
+**License:** AGPL-3.0-or-later (open source; modified network deployments must publish source)
 
 **Cost:** Free (self-hosted)
 
-**Support Options:**
-- Community: GitHub Issues (free)
-- Commercial support: To be determined (future)
+**Support:** Community support via GitHub Issues
 
 **Infrastructure Costs (estimate for self-hosted):**
-- VPS: $20-100/month (depends on size)
+- VPS: $20-100/month (depends on station count and listeners)
 - PostgreSQL: Included or $10-50/month (managed)
 - S3 storage: $5-20/month for 10,000 tracks
-- Total: ~$35-170/month for typical station
-
-**vs. Commercial:** $200-500/month typical for radio automation SaaS
-
----
-
-## Roadmap Summary
-
-### Phase 1-3: ✓ PARTIALLY COMPLETE (Current - 0.0.1-alpha)
-- Core control plane, API, authentication
-- Smart Blocks and scheduling
-- Multi-station/multi-mount
-- Basic playout controls
-- Media management
-
-### Phase 4A: ⏳ NEXT (Executor Refactor - Months 1-2)
-- Priority system implementation (5-tier ladder)
-- State machine for priority resolution
-- In-memory event bus (foundation for Redis/NATS later)
-- Executor state tracking
-
-### Phase 4B: ⏳ (Media Engine Separation - Months 2-3)
-- Separate `mediaengine` binary
-- gRPC interface (protobuf definitions)
-- Graph-based DSP pipeline (loudness, AGC, compression, limiting)
-- Telemetry stream to control plane
-- Process supervision and restart
-
-### Phase 4C: ⏳ (Live & Webstreams - Month 4)
-- Live handover with priority system
-- Webstream relay with failover chains
-- Crossfade enhancements (cue-aware)
-- Sub-3-second transitions
-
-### Phase 5: ⏳ (Multi-Instance & Scaling - Months 4-5)
-- Redis Pub/Sub or NATS event bus
-- Load-balanced API Gateway
-- Leader election for Planner
-- Shared PostgreSQL setup
-- Multi-instance executor coordination
-
-### Phase 6: ⏳ (Production Ready - Months 5-8)
-- Migration tools (AzuraCast/LibreTime import)
-- Complete observability (metrics, traces, logs)
-- Performance optimization and profiling
-- Production deployment guides
-- WebDJ interface
-- Beta release → 1.0
-
-**Timeline:** 6-8 months from 0.0.1-alpha to production-ready 1.0 release
-
-See `docs/ARCHITECTURE_ROADMAP.md` for detailed implementation plan.
+- Total: ~$35-170/month for a typical station
+- vs. Commercial: $200-500/month for radio automation SaaS
 
 ---
 
 ## Summary
 
-Grimnir Radio is a **promising but early-stage** radio automation platform with a clear architectural vision: **Go owns the control plane, a dedicated media engine owns real-time audio.** The core scheduling engine, Smart Blocks, and API are implemented and functional. The planned multi-process architecture (API Gateway, Planner, Executor Pool, Media Engine) with priority-based handover and graph-based DSP will provide production-grade reliability and sound quality.
+Grimnir Radio v1.18.64 is a **production-ready** broadcast automation platform built on Go 1.24 and GStreamer. It delivers:
 
-**Best suited today:** Testing, pilots, non-critical streams, evaluating the architecture and API design
-
-**Production readiness:** Expected in 6-8 months (beta/1.0) after completing process separation, priority system, and migration tools
+- Professional scheduling with deterministic Smart Blocks and 48-hour rolling automation
+- Graph-based DSP (12+ node types) via a GStreamer media engine controlled over gRPC
+- 5-tier priority management for emergency, live, scheduled, automation, and fallback sources
+- A built-in HTTP stream relay (ICY metadata, HLS, automatic failover) — no Icecast required
+- Multi-instance horizontal scaling with Redis leader election
+- Migration tools for AzuraCast and LibreTime
+- Full OpenTelemetry tracing and Prometheus metrics
+- AGPL-3.0-or-later open-source license
 
 **Choose Grimnir Radio if you:**
 - Value API-first design and automation
 - Want deterministic, predictable scheduling with reproducible results
 - Prefer maintainable architecture (Go + gRPC + GStreamer) over Liquidsoap scripting complexity
-- Need process isolation and fault tolerance (planned)
-- Are comfortable with alpha-stage software and want to influence development direction
-- Plan to build custom integrations or mobile apps
-- Want to replace Liquidsoap with declarative configuration
-
-**Wait for later releases if you:**
-- Need 24/7 production-critical reliability today (wait for beta/1.0)
-- Require complete webstream support with failover (Phase 4C)
-- Need migration tools immediately (Phase 6)
-- Want comprehensive WebDJ features (Phase 6)
-- Require unlimited DSP customization (Liquidsoap may be better fit)
-- Require commercial support (not available yet)
+- Need process isolation and fault tolerance
+- Want to eliminate the Icecast dependency
+- Plan to build custom integrations or run multiple stations from one control plane
+- Are migrating from AzuraCast or LibreTime
 
 ---
 
 ## Contact & Next Steps
 
-- **Repository:** (check project README for repository URL)
-- **Documentation:** `docs/API_REFERENCE.md`, `docs/specs/`
+- **Repository:** See project README for repository URL
+- **Documentation:** `docs/API_REFERENCE.md`, wiki pages
 - **Issues:** GitHub Issues
-- **Community:** (check project README for community links)

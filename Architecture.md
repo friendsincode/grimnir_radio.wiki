@@ -21,7 +21,7 @@ Grimnir Radio uses a modern, scalable architecture designed for broadcast automa
            ▼              ▼              ▼
     ┌───────────┐  ┌───────────┐  ┌────────────┐
     │PostgreSQL │  │   Redis   │  │Media Engine│
-    │  Primary  │  │Event Bus │  │  (gRPC)    │
+    │  Primary  │  │Event Bus  │  │  (gRPC)    │
     └───────────┘  └───────────┘  └─────┬──────┘
            │                              │
            │                              ▼
@@ -33,10 +33,11 @@ Grimnir Radio uses a modern, scalable architecture designed for broadcast automa
            └──────────────────────────────┼─────────┐
                                           │         │
                                           ▼         ▼
-                                    ┌─────────┐ ┌─────────┐
-                                    │Icecast2 │ │  S3/    │
-                                    │Streams  │ │Storage  │
-                                    └─────────┘ └─────────┘
+                                    ┌──────────┐ ┌─────────┐
+                                    │  HTTP    │ │  S3/    │
+                                    │  Stream  │ │Storage  │
+                                    │  Relay   │ │         │
+                                    └──────────┘ └─────────┘
 ```
 
 ## Core Components
@@ -46,24 +47,30 @@ Grimnir Radio uses a modern, scalable architecture designed for broadcast automa
 The main application binary handling all business logic and API requests.
 
 **Responsibilities:**
-- **HTTP REST API** - Station, media, schedule management
-- **Scheduler** - Generates schedule entries from clocks/smart blocks
-- **Executor** - Per-station goroutines managing playback state
+- **HTTP REST API** - Station, media, schedule management (26+ endpoints)
+- **Scheduler** - Generates schedule entries from clocks/smart blocks (30-second tick, 48h rolling window)
+- **Executor** - Per-station goroutines managing playback state machines (Idle→Loading→Playing→Fading→Error→Stopped)
 - **Priority System** - 5-tier priority ladder for content sources
-- **Event Bus** - Pub/sub for distributed coordination
-- **Authentication** - JWT-based auth with RBAC
+- **Webstream Relay** - Built-in HTTP/ICY stream relay with ICY metadata, HLS output, and failover
+- **Event Bus** - Pub/sub for distributed coordination (Redis/NATS/in-memory)
+- **Authentication** - JWT-based auth with 3-tier RBAC
 - **WebSocket** - Real-time event streaming to clients
 
-**Key Services:**
+**Key Packages:**
 ```go
 internal/
-├── api/           # HTTP handlers
+├── api/           # HTTP handlers (26+ endpoints)
 ├── scheduler/     # Schedule generation
-├── executor/      # Playback execution
-├── priority/      # Priority management
-├── smartblock/    # Rule-based playlists
-├── auth/          # Authentication
-└── eventbus/      # Event distribution
+├── executor/      # Per-station state machines
+├── priority/      # 5-tier priority ladder
+├── playout/       # Director and playback management
+├── mediaengine/   # gRPC client to media engine
+├── webstream/     # HTTP stream relay with ICY/HLS/failover
+├── live/          # Live DJ input (RTP, SRT, WebRTC)
+├── auth/          # JWT + RBAC
+├── events/        # Event bus abstractions
+├── migration/     # AzuraCast and LibreTime import tools
+└── clock/         # Clock template compilation
 ```
 
 ### 2. Media Engine (`mediaengine`)
@@ -73,7 +80,7 @@ Separate process handling all audio processing via GStreamer.
 **Responsibilities:**
 - **gRPC Server** - Control interface (port 9091)
 - **Pipeline Management** - GStreamer pipeline lifecycle
-- **DSP Processing** - Loudness, AGC, compression, limiting
+- **DSP Processing** - 12+ node types: Loudness Normalize, AGC, Compressor, Limiter, EQ, Gate, Silence Detector, Ducking, and more
 - **Crossfades** - Cue-aware seamless transitions
 - **Live Input** - Harbor-style DJ input with handover
 - **Telemetry** - Real-time audio levels, LUFS, underruns
@@ -102,6 +109,7 @@ mounts           # Output stream endpoints
 users            # User accounts (JWT auth)
 priority_sources # Active priority sources
 executor_states  # Per-station playback state
+webstreams       # External stream relay definitions
 ```
 
 ### 4. Event Bus
@@ -128,12 +136,12 @@ executor_states  # Per-station playback state
 
 **Option A: Filesystem**
 ```
-/media/
+/var/lib/grimnir/media/
   ├── station-1/
-  │   ├── media-id-1/
-  │   └── media-id-2/
+  │   ├── ab/cd/file1.mp3
+  │   └── ef/gh/file2.flac
   └── station-2/
-      └── media-id-3/
+      └── ij/kl/file3.mp3
 ```
 
 **Option B: S3-Compatible**
@@ -146,7 +154,7 @@ executor_states  # Per-station playback state
 **Configuration:**
 ```bash
 # Filesystem
-GRIMNIR_MEDIA_ROOT=/var/lib/grimnir-radio/media
+GRIMNIR_MEDIA_ROOT=/var/lib/grimnir/media
 
 # S3
 GRIMNIR_S3_BUCKET=my-media
@@ -154,6 +162,16 @@ GRIMNIR_S3_REGION=us-east-1
 GRIMNIR_S3_ACCESS_KEY_ID=...
 GRIMNIR_S3_SECRET_ACCESS_KEY=...
 ```
+
+### 6. HTTP Stream Relay (Built-in)
+
+Grimnir Radio includes a built-in HTTP stream relay — there is no dependency on Icecast or any external streaming server. The relay supports:
+
+- **ICY metadata** - ShoutCast-style `StreamTitle` injection with ICY header negotiation; falls back to `icy-name`/`icy-description` when stream metadata is absent
+- **HLS output** - HTTP Live Streaming for broad client compatibility
+- **Failover chains** - Automatic switchover to backup URLs with configurable grace windows and exponential backoff
+- **Health monitoring** - Continuous probing with bounded retry
+- **Preflight validation** - Connection verified before scheduled slot begins
 
 ---
 
@@ -198,7 +216,8 @@ GRIMNIR_S3_SECRET_ACCESS_KEY=...
    ↓
 4. Stream Output
    - Encodes to MP3/AAC/OGG (configurable)
-   - Sends to Icecast2 mount point
+   - Serves via built-in HTTP stream relay
+   - ICY metadata and HLS available to listeners
    ↓
 5. Telemetry Feedback
    - Media engine streams telemetry via gRPC
@@ -298,7 +317,7 @@ Priority Change Flow:
 
 - **Load Balancer** (nginx/haproxy) distributes HTTP requests
 - **Leader Election** via Redis - only leader runs scheduler
-- **Executor Distribution** - stations hashed to specific instances
+- **Executor Distribution** - stations hashed to specific instances via CRC32 consistent hashing (500 virtual nodes)
 - **Redis Cluster** for event bus reliability
 - **S3** for shared media access across instances
 - **PostgreSQL Replication** for database HA
@@ -334,8 +353,8 @@ Client                 Control Plane
 ```
 # Public (clients)
 80/tcp    - HTTP redirect to HTTPS
-443/tcp   - HTTPS (API)
-8000/tcp  - Icecast2 streams
+443/tcp   - HTTPS (API + stream relay)
+8088/tcp  - Built-in HTTP stream relay (if exposed separately)
 
 # Internal (between services)
 5432/tcp  - PostgreSQL (control plane ↔ database)
@@ -344,10 +363,10 @@ Client                 Control Plane
 ```
 
 **TLS Configuration:**
-- API: Use reverse proxy (nginx/traefik) for TLS termination
+- API and stream relay: Use reverse proxy (nginx/traefik) for TLS termination
 - Database: Enable SSL connections (`sslmode=require`)
 - Redis: Use AUTH password
-- Icecast: Enable HTTPS for streams
+- gRPC: Internal only; do not expose port 9091 publicly
 
 ---
 
@@ -443,7 +462,7 @@ GRIMNIR_TRACING_SAMPLE_RATE=0.1
 ```json
 {
   "level": "info",
-  "time": "2026-01-23T03:00:00Z",
+  "time": "2026-03-02T03:00:00Z",
   "component": "scheduler",
   "station_id": "abc123",
   "message": "schedule generation complete",

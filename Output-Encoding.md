@@ -14,8 +14,9 @@ The media engine supports multiple audio formats and output destinations:
 - FLAC (lossless)
 
 **Supported Outputs:**
-- Icecast2 servers
-- Shoutcast servers
+- Icecast2 servers (external)
+- Shoutcast servers (external)
+- Built-in HTTP stream relay (port 8088) with ICY and HLS support
 - Generic HTTP streaming
 - File output
 - Test sink (no output)
@@ -506,6 +507,22 @@ At 44.1kHz stereo:
 - **Opus with low latency**: ~1-2 seconds
 - **Emergency broadcasts**: <1 second (bypasses DSP)
 
+## Implemented Features
+
+### HLS and ICY Streaming (Built-in)
+
+Grimnir Radio includes a built-in HTTP stream relay (port 8088) that supports both HLS and ICY (Icecast/Shoutcast-style) protocols. Stream type is auto-detected based on the source URL and response headers.
+
+**HLS Support (implemented as of v1.18.62):**
+- HLS stream relay with metadata polling
+- Now-playing API reflects current HLS track info
+- Automatic HLS vs ICY protocol detection
+
+**ICY Metadata (implemented):**
+- ICY metadata extraction from Icecast/Shoutcast streams
+- Fallback to `icy-name`/`icy-description` headers when `StreamTitle` is empty
+- PlayHistory updated with ICY metadata
+
 ## Future Enhancements
 
 ### Planned Features
@@ -514,8 +531,7 @@ At 44.1kHz stereo:
    - Adaptive bitrate based on network conditions
    - Multiple bitrate streams from single pipeline
 
-2. **HLS/DASH Support**
-   - HTTP Live Streaming (HLS)
+2. **MPEG-DASH**
    - MPEG-DASH for adaptive streaming
 
 3. **Enhanced Metadata**

@@ -3,15 +3,19 @@
 **Getting Started**
 - [Home](Home)
 - [Quick Start](Getting-Started)
+- [Docker Quick Start](Docker-Quick-Start)
 - [Installation](Installation)
 - [Configuration](Configuration)
 
 **Core Concepts**
 - [Architecture](Architecture)
-- [Smart Blocks](Smart-Blocks)
-- [Clock Scheduling](Clock-Scheduling)
 - [Priority System](Priority-System)
 - [Live Broadcasting](Live-Broadcasting)
+
+**Scheduling**
+- [Scheduling Guide](Scheduling-Guide)
+- [Smart Blocks](Smart-Blocks)
+- [Clock Scheduling](Clock-Scheduling)
 
 **Deployment**
 - [Docker Deployment](Docker-Deployment)
@@ -23,16 +27,21 @@
 - [API Reference](API-Reference)
 - [Client Libraries](Client-Libraries)
 - [WebSocket Events](WebSocket-Events)
+- [Telemetry Streaming](Telemetry-Streaming)
 - [Migration Guide](Migration-Guide)
 
 **Operations**
 - [Observability](Observability)
+- [Alerting](Alerting)
 - [Database Optimization](Database-Optimization)
-- [Troubleshooting](Troubleshooting)
+- [Crossfade Implementation](Crossfade-Implementation)
+- [Output Encoding](Output-Encoding)
 
 **Development**
 - [Development Guide](Development)
 - [Engineering Spec](Engineering-Spec)
+- [Programmers Spec](Programmers-Spec)
+- [GStreamer Process Management](GStreamer-Process-Management)
 
 **Reference**
 - [CHANGELOG](CHANGELOG)

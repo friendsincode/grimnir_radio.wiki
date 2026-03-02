@@ -4,6 +4,54 @@
 
 ---
 
+## 1.18.64 — 2026-03-02
+
+### Bug Fixes
+- Stability improvements across webstream relay and executor subsystems
+
+---
+
+## 1.18.x Series (2026-02 to 2026-03)
+
+### Webstream and ICY/HLS Improvements
+
+#### v1.18.62
+- **HLS metadata polling**: Now-playing API now reflects track info from HLS streams
+- **Stream auto-detection**: Automatic detection of HLS vs ICY protocol based on source URL and response headers
+
+#### v1.18.61
+- **ICY fallback metadata**: Fall back to `icy-name`/`icy-description` headers when `StreamTitle` tag is empty
+
+#### v1.18.60
+- **PlayHistory update**: ICY metadata now written to PlayHistory so the now-playing API accurately reflects stream info
+
+#### v1.18.59
+- **ICY metadata parsing**: Fixes to ICY metadata extraction from webstreams
+- **Crash recovery**: Webstream relay now recovers automatically from pipeline crashes
+- **Failover grace period**: Configurable grace window before failover activates, preventing flapping
+- **Index safety**: Fixed out-of-bounds panics in stream URL index handling
+
+#### v1.18.58
+- **MediaItem fields**: Added `OriginalFilename` and `FileModifiedAt` fields to MediaItem model
+
+---
+
+## 1.17.x — 1.8.x Series (2026-01 to 2026-02)
+
+### Summary of Changes
+
+This range covers incremental improvements and bug fixes across multiple subsystems:
+
+- **Webstream relay**: Extensive reliability work — crash recovery, failover grace periods, automatic reconnect logic, ICY metadata extraction and passthrough
+- **HLS support**: Built-in HLS stream relay added; metadata polling and auto-detection implemented
+- **Clock scheduling fixes**: Corrected edge cases in clock template slot compilation, scheduler materialization, and overlap handling
+- **Media engine**: gRPC connection stability improvements, automatic reconnect on disconnect, telemetry accuracy fixes
+- **API hardening**: Input validation improvements, consistent error response formatting, authentication edge case fixes
+- **Executor state machine**: Various state transition fixes, improved error recovery, orphan scanner improvements
+- **Analysis state integrity**: DB DEFAULT and BeforeCreate hook enforced to prevent blank `analysis_state`
+
+---
+
 ## 1.7.0 — 2026-02-01
 
 ### Phase 8: Advanced Scheduling (Complete)
@@ -230,7 +278,7 @@ All planned implementation phases are complete. Grimnir Radio is a modern, produ
 
 #### Development Environment (For Hacking)
 - Created `nix/dev-shell.nix` - Complete dev environment
-  - **Go development**: Go 1.22+, gopls, gotools, go-tools
+  - **Go development**: Go 1.24+, gopls, gotools, go-tools
   - **Protocol Buffers**: protoc, protoc-gen-go, protoc-gen-go-grpc
   - **GStreamer**: Full stack with plugins, dev tools, pkg-config
   - **Infrastructure**: PostgreSQL, Redis, Icecast (for local dev)

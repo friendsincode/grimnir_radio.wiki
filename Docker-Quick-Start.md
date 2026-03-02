@@ -16,12 +16,12 @@ Port Usage Check
 
 ✓ HTTP API (port 8080) - Available
 ⚠ Metrics (port 9000) - IN USE, will suggest alternative
+✓ Built-in Stream (port 8088) - Available
 ✓ gRPC (port 9091) - Available
-⚠ Icecast (port 8000) - IN USE, will suggest alternative
 ✓ PostgreSQL (port 5432) - Available
 ✓ Redis (port 6379) - Available
 
-ℹ Found 2 port conflict(s). Alternative ports will be suggested.
+ℹ Found 1 port conflict(s). Alternative ports will be suggested.
 ```
 
 ### Smart Suggestions
@@ -57,16 +57,13 @@ Quick Start Mode
 
 ℹ Using default settings with automatic port detection...
 
-⚠ Port 8000 (Icecast streaming) is in use
-ℹ Suggesting available port: 8001
-
 ✓ Port allocation complete
-ℹ   HTTP API:      8080
-ℹ   Metrics:       9000
-ℹ   Media Engine:  9091
-ℹ   Icecast:       8001  ← Auto-adjusted
-ℹ   PostgreSQL:    5432
-ℹ   Redis:         6379
+ℹ   HTTP API:        8080
+ℹ   Metrics:         9000
+ℹ   Built-in Stream: 8088
+ℹ   Media Engine:    9091
+ℹ   PostgreSQL:      5432
+ℹ   Redis:           6379
 ```
 
 #### 2. Custom Configuration
@@ -88,7 +85,7 @@ Port Configuration
 HTTP API port (default: 8080): 3000
 Prometheus metrics port (default: 9000): [Enter]
 Media Engine gRPC port (default: 9091): [Enter]
-Icecast streaming port (default: 8000): [Enter]
+Built-in stream port (default: 8088): [Enter]
 
 Volume Configuration
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -139,9 +136,6 @@ Production Storage Configuration
 
 Media storage path (for audio files) (default: /mnt/storage/grimnir/media): /mnt/nas/radio/media
 ✓ Created /mnt/nas/radio/media
-
-Icecast logs path (default: /var/log/grimnir/icecast): /var/log/grimnir/icecast
-✓ Created /var/log/grimnir/icecast
 
 Use external PostgreSQL database? [Y/n]: y
 
@@ -210,8 +204,8 @@ HTTP API port (default: 3001): [Enter]
 
 ### Scenario 3: Multiple Conflicts
 ```
-⚠ Port 8000 (Icecast streaming) is in use
-ℹ Suggesting available port: 8001
+⚠ Port 8088 (Built-in stream) is in use
+ℹ Suggesting available port: 8089
 
 ⚠ Port 9000 (Prometheus metrics) is in use
 ℹ Suggesting available port: 9001
@@ -234,27 +228,22 @@ Deployment Complete!
 
 NOTE: Some ports were changed from defaults due to conflicts:
   HTTP API: 8080 → 8081
-  Icecast: 8000 → 8001
+  Built-in Stream: 8088 → 8089
   PostgreSQL: 5432 → 5433
 
 Service URLs:
-  API:           http://localhost:8081
-  Metrics:       http://localhost:9000/metrics
-  Icecast:       http://localhost:8001
-  Icecast Admin: http://localhost:8001/admin
+  API:            http://localhost:8081
+  Metrics:        http://localhost:9000/metrics
+  Built-in Stream: http://localhost:8089
 
 Additional API Instances:
   Instance 2:    http://localhost:8082
   Instance 3:    http://localhost:8083
 
-Credentials:
-  Icecast Admin: admin / x7Kp9mN3qL8vR2wT5yU6
-
 Storage Locations:
   Media:         /mnt/nas/radio/media
   PostgreSQL:    /var/lib/grimnir/postgres
   Redis:         /mnt/nas/radio/redis
-  Icecast Logs:  /var/log/grimnir/icecast
 
 Configuration Files:
   Environment:   .env
@@ -377,8 +366,7 @@ After running the script, you'll have:
 │   └── deployment.conf            # Saved configuration (chmod 600)
 ├── media-data/                    # Media files (or custom path)
 ├── postgres-data/                 # Database (or custom path)
-├── redis-data/                    # Redis persistence (or custom path)
-└── icecast-logs/                  # Icecast logs (or custom path)
+└── redis-data/                    # Redis persistence (or custom path)
 ```
 
 ## Production Deployment Checklist
@@ -404,7 +392,6 @@ Before deploying to production with this script:
 - Ubuntu 22.04 app server
 - NAS mounted at `/mnt/storage`
 - Port 8080 used by nginx
-- Port 8000 used by existing service
 - Need 3 API instances for HA
 - Using managed PostgreSQL (RDS)
 
@@ -418,14 +405,13 @@ Mode: 3 (Production)
 Ports:
   HTTP API: 3000 (8080 conflicted)
   Metrics: 9000
+  Built-in Stream: 8088
   gRPC: 9091
-  Icecast: 8080 (8000 conflicted)
   Redis: 6379
 
 Storage:
   Media: /mnt/storage/grimnir/media
   Redis: /mnt/storage/grimnir/redis
-  Icecast logs: /var/log/grimnir/icecast
 
 External PostgreSQL: Yes
   Host: grimnir-db.us-east-1.rds.amazonaws.com
@@ -440,7 +426,7 @@ Multi-instance: Yes
 **Result:**
 - API instances on ports: 3000, 3001, 3002
 - Metrics on ports: 9000, 9001, 9002
-- Icecast on port: 8080
+- Built-in stream on port: 8088
 - Redis on port: 6379
 - No PostgreSQL container (using RDS)
 - All media on NAS: `/mnt/storage/grimnir/media`

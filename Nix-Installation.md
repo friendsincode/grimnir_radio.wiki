@@ -1,7 +1,7 @@
 # Grimnir Radio - Nix Installation Guide
 
-**Version:** 1.0.0
-**Last Updated:** 2026-01-22
+**Version:** 1.18.64
+**Last Updated:** 2026-03-02
 
 This guide covers all three ways to deploy and develop Grimnir Radio using Nix.
 
@@ -31,7 +31,7 @@ echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
 
 ### 1. Basic: Just the Binaries (For Nerds)
 
-**Use case:** You know what you're doing. You have PostgreSQL, Redis, and Icecast2 already running. You just want the Grimnir Radio binaries.
+**Use case:** You know what you're doing. You have PostgreSQL and Redis already running. You just want the Grimnir Radio binaries. Grimnir Radio includes a built-in HTTP stream relay — no external Icecast server is required.
 
 #### Install and Run
 
@@ -70,9 +70,10 @@ nix profile install .
 #### What You Need to Provide
 
 - **PostgreSQL**: Database for metadata and schedules
-- **Redis**: Event bus and leader election
-- **Icecast2**: Streaming server (optional, for live output)
+- **Redis**: Event bus and leader election (optional for single-instance)
 - **Configuration**: Environment variables or config file
+
+Note: No external Icecast server is required. Grimnir Radio's built-in stream relay handles HTTP audio output on port 8088. If you need to push to an external Icecast or Shoutcast server, configure that as a webstream output destination.
 
 **Example configuration:**
 
@@ -94,7 +95,7 @@ grimnirradio serve
 
 ### 2. Full: Turn-Key Installation (White Glove Treatment)
 
-**Use case:** You want everything installed and configured automatically. PostgreSQL, Redis, Icecast2, Grimnir Radio - all managed by NixOS.
+**Use case:** You want everything installed and configured automatically. PostgreSQL, Redis, and Grimnir Radio — all managed by NixOS. Grimnir Radio includes a built-in HTTP stream relay; Icecast is not required and is not managed by the NixOS module.
 
 #### Requirements
 
@@ -133,9 +134,9 @@ Edit `/etc/nixos/configuration.nix`:
     enableRedis = true;
     redisUrl = "redis://localhost:6379/0";
 
-    # Icecast (auto-configured)
-    enableIcecast = true;
-    icecastPassword = "CHANGE_ME_IN_PRODUCTION";
+    # Note: Icecast is NOT managed by the Grimnir Radio NixOS module.
+    # The built-in HTTP stream relay runs on port 8088.
+    # To run Icecast, configure services.icecast separately.
 
     # JWT secret (CHANGE THIS!)
     jwtSecret = "your-super-secret-jwt-key-change-this-in-production";
@@ -171,7 +172,7 @@ Edit `/etc/nixos/configuration.nix`:
   };
 
   # Open firewall ports
-  networking.firewall.allowedTCPPorts = [ 80 443 8000 8080 ];
+  networking.firewall.allowedTCPPorts = [ 80 443 8080 8088 ];
 }
 ```
 
@@ -186,16 +187,14 @@ systemctl status grimnir-radio
 systemctl status grimnir-mediaengine
 systemctl status postgresql
 systemctl status redis-grimnir
-systemctl status icecast
 ```
 
 #### What Gets Installed
 
 1. **PostgreSQL** - Database with `grimnir` database and user created
 2. **Redis** - Event bus and caching
-3. **Icecast2** - Streaming server on port 8000
-4. **Grimnir Radio Media Engine** - GStreamer-based audio engine
-5. **Grimnir Radio Control Plane** - API and scheduler
+3. **Grimnir Radio Media Engine** - GStreamer-based audio engine
+4. **Grimnir Radio Control Plane** - API, scheduler, and built-in stream relay (port 8088)
 6. **systemd services** - Automatic startup and restart
 7. **User/group** - Dedicated `grimnir` system user
 8. **Firewall rules** - Ports opened automatically
@@ -203,7 +202,8 @@ systemctl status icecast
 #### Access Points
 
 - **API**: http://localhost:8080
-- **Icecast**: http://localhost:8000
+- **Stream relay**: http://localhost:8088
+- **Metrics**: http://localhost:9000/metrics
 - **Logs**: `journalctl -u grimnir-radio -f`
 
 #### Initial Setup
@@ -257,7 +257,7 @@ nix develop
 The development shell provides:
 
 **Go Development:**
-- Go 1.22+
+- Go 1.24+
 - gopls (LSP server)
 - gotools (gofmt, goimports, etc.)
 - go-tools (staticcheck, etc.)
@@ -276,7 +276,6 @@ The development shell provides:
 **Infrastructure:**
 - PostgreSQL (for local DB)
 - Redis (for event bus)
-- Icecast (for streaming)
 - Docker Compose (for containerized stack)
 
 **Kubernetes Tools:**
@@ -509,7 +508,7 @@ sudo -u grimnir psql -h localhost -U grimnir -d grimnir -c "SELECT version();"
 redis-cli ping
 
 # Check if ports are available
-sudo netstat -tlnp | grep -E ':(8080|9091|6379|5432|8000)'
+sudo netstat -tlnp | grep -E ':(8080|8088|9000|9091|6379|5432)'
 ```
 
 ### Permission Denied

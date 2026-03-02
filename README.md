@@ -6,31 +6,38 @@ This directory contains the Grimnir Radio documentation in wiki format, designed
 
 ```
 wiki/
-├── Home.md                    # Landing page
-├── _Sidebar.md               # Navigation sidebar
-├── Getting-Started.md        # Quick start guide
-├── Installation.md           # Installation methods
-├── Architecture.md           # System architecture
-├── Configuration.md          # Configuration reference
-├── API-Reference.md          # REST API docs
-├── Smart-Blocks.md           # Smart block guide
-├── Clock-Scheduling.md       # Clock system guide
-├── Priority-System.md        # Priority ladder docs
-├── Live-Broadcasting.md      # Live DJ guide
-├── Docker-Deployment.md      # Docker guide
-├── Nix-Installation.md       # Nix installation
-├── Production-Deployment.md  # Production checklist
-├── Multi-Instance.md         # Horizontal scaling
-├── Migration-Guide.md        # Migrate from AzuraCast/LibreTime
-├── Observability.md          # Monitoring & metrics
-├── Database-Optimization.md  # Database tuning
-├── WebSocket-Events.md       # WebSocket API
-├── Output-Encoding.md        # Audio encoding
-├── Troubleshooting.md        # Common issues
-├── Development.md            # Development guide
-├── Engineering-Spec.md       # Technical specification
-├── CHANGELOG.md              # Version history
-└── Roadmap.md                # Future plans
+├── Home.md                         # Landing page
+├── _Sidebar.md                     # Navigation sidebar
+├── Getting-Started.md              # Quick start guide
+├── Docker-Quick-Start.md           # Docker-specific quick start
+├── Installation.md                 # Installation methods
+├── Architecture.md                 # System architecture
+├── Configuration.md                # Configuration reference
+├── API-Reference.md                # REST API docs
+├── Smart-Blocks.md                 # Smart block guide
+├── Clock-Scheduling.md             # Clock system guide
+├── Scheduling-Guide.md             # Scheduling overview
+├── Priority-System.md              # Priority ladder docs
+├── Live-Broadcasting.md            # Live DJ guide
+├── Docker-Deployment.md            # Docker guide
+├── Nix-Installation.md             # Nix installation
+├── Production-Deployment.md        # Production checklist
+├── Multi-Instance.md               # Horizontal scaling
+├── Migration-Guide.md              # Migrate from AzuraCast/LibreTime
+├── Observability.md                # Monitoring & metrics
+├── Alerting.md                     # Alerting configuration
+├── Database-Optimization.md        # Database tuning
+├── WebSocket-Events.md             # WebSocket API
+├── Telemetry-Streaming.md          # Telemetry streaming
+├── Output-Encoding.md              # Audio encoding
+├── Crossfade-Implementation.md     # Crossfade details
+├── Client-Libraries.md             # API client libraries
+├── GStreamer-Process-Management.md # GStreamer process lifecycle
+├── Engineering-Spec.md             # Technical specification
+├── Programmers-Spec.md             # Developer reference
+├── Sales-Spec.md                   # Feature comparison and positioning
+├── CHANGELOG.md                    # Version history
+└── Roadmap.md                      # Future plans
 ```
 
 ## Publishing to GitHub Wiki
@@ -42,10 +49,10 @@ GitHub wikis are separate git repositories. Here's how to publish this content:
 1. Go to your repository: `https://github.com/friendsincode/grimnir_radio`
 2. Click the **Wiki** tab
 3. Click **Create the first page** (if new) or **New Page**
-4. Copy content from `wiki/Home.md` and paste
+4. Copy content from `Home.md` and paste
 5. Set page title to "Home"
 6. Click **Save Page**
-7. Repeat for each `.md` file in the `wiki/` directory
+7. Repeat for each `.md` file
 
 ### Method 2: Clone Wiki Repository (Bulk Upload)
 
@@ -163,8 +170,8 @@ git push
 
 ### File Naming
 
-- Use PascalCase for file names: `Getting-Started.md`
-- Wiki links use the same format: `[Getting Started](Getting-Started)`
+- Use PascalCase with hyphens for file names: `Getting-Started.md`
+- Wiki links use the same format without the extension: `[Getting Started](Getting-Started)`
 - Spaces in titles become hyphens in filenames
 
 ### Internal Links
@@ -204,7 +211,7 @@ func main() {
 
 ### Images
 
-Store images in `wiki/images/` (GitHub wikis support image uploads):
+Store images in a dedicated directory (GitHub wikis support image uploads):
 
 ```markdown
 ![Architecture Diagram](images/architecture.png)
@@ -221,22 +228,24 @@ Or use external URLs:
 
 1. Create `wiki/New-Page.md`
 2. Add to `_Sidebar.md` navigation
-3. Link from relevant pages
-4. Run publish script
+3. Add to the file list in this README
+4. Link from relevant pages
+5. Run publish script
 
 ### Updating Existing Pages
 
-1. Edit file in `wiki/` directory
-2. Commit changes to main repository
+1. Edit the file in the `wiki/` directory
+2. Commit changes to the main repository
 3. Run publish script (or GitHub Action triggers automatically)
 
 ### Removing Pages
 
-1. Delete file from `wiki/` directory
+1. Delete the file from the `wiki/` directory
 2. Remove from `_Sidebar.md`
-3. Update any links pointing to the page
-4. Run publish script
-5. Manually delete from GitHub wiki if needed
+3. Remove from the file list in this README
+4. Update any links pointing to the page
+5. Run publish script
+6. Manually delete from GitHub wiki if needed
 
 ## Best Practices
 
@@ -255,7 +264,6 @@ Or use external URLs:
 - **Getting Started**: Fastest path to success
 - **Guides**: Task-oriented how-tos
 - **Reference**: Complete technical details
-- **Troubleshooting**: Problem-solution format
 
 ### Writing Style
 
@@ -275,38 +283,31 @@ GitHub wiki features:
 
 ## Versioning
 
-Wiki content tracks the main branch. For version-specific docs:
+Wiki content tracks the main branch. For version-specific notes, use collapsible sections:
 
 ```markdown
-## Installation (v1.0.0)
+## Installation (v1.18.x)
 
 Instructions for the current stable release...
 
-## Installation (v0.9.x Legacy)
+## Installation (v1.17.x Legacy)
 
 <details>
 <summary>Click to expand legacy instructions</summary>
 
 Old installation steps...
-</details>
-```
 
-Or create version branches in the wiki repo:
-```bash
-cd wiki-published
-git checkout -b v1.0
-# Edit pages
-git push origin v1.0
+</details>
 ```
 
 ## Contributing
 
 To improve documentation:
 
-1. Edit files in `wiki/` directory
+1. Edit files in the `wiki/` directory
 2. Test locally (use `grip` or similar Markdown renderer)
-3. Commit to feature branch
-4. Create pull request
+3. Commit to a feature branch
+4. Create a pull request
 5. After merge, wiki auto-syncs (if GitHub Action configured)
 
 ## Local Preview

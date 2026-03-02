@@ -63,10 +63,12 @@ docker-compose logs -f grimnirradio
 ### Docker Compose Configuration
 
 **Basic Stack** (`docker-compose.yml`):
-- Grimnir Radio (control plane)
+- Grimnir Radio (control plane) — includes built-in HTTP stream relay on port 8088
+- Media Engine (GStreamer audio processing)
 - PostgreSQL (metadata database)
 - Redis (event bus, caching)
-- Icecast2 (streaming server)
+
+Note: Grimnir Radio does not manage or include an Icecast server. Streaming output is delivered via the built-in HTTP relay. If you require Icecast integration, run it externally and configure Grimnir's webstream output to push to it.
 
 **Environment Variables** (`.env`):
 ```bash
@@ -80,8 +82,11 @@ GRIMNIR_DB_DSN=postgres://grimnir:password@postgres:5432/grimnir_radio?sslmode=d
 # Redis
 GRIMNIR_REDIS_ADDR=redis:6379
 
+# Media Engine
+GRIMNIR_MEDIA_ENGINE_GRPC_ADDR=mediaengine:9091
+
 # Storage
-GRIMNIR_MEDIA_ROOT=/media
+GRIMNIR_MEDIA_ROOT=/var/lib/grimnir/media
 # Or S3:
 GRIMNIR_S3_BUCKET=my-media
 GRIMNIR_S3_REGION=us-east-1
@@ -145,11 +150,9 @@ Full turn-key installation with automatic service management:
               enable = true;
             };
 
-            # Optional: Use Icecast
-            icecast = {
-              enable = true;
-              password = "hackme";
-            };
+            # Note: Icecast is not managed by Grimnir Radio.
+            # If you need Icecast, configure it separately via
+            # services.icecast in your NixOS configuration.
           };
         }
       ];
@@ -167,7 +170,7 @@ sudo nixos-rebuild switch
 - Automatic systemd services for both binaries
 - Auto-configured PostgreSQL with database/user creation
 - Auto-configured Redis for event bus
-- Auto-configured Icecast2 streaming server
+- Built-in HTTP stream relay (port 8088)
 - Automatic firewall rules
 - Security hardening (PrivateTmp, ProtectSystem, etc.)
 - Automatic service dependencies and ordering
@@ -187,7 +190,6 @@ grimnirradio serve
 **Manual configuration required:**
 - PostgreSQL/MySQL database setup
 - Redis installation (optional, for multi-instance)
-- Icecast2 installation
 - Environment variables
 
 ### Method 3: Nix Run (Try Without Installing)
@@ -237,7 +239,6 @@ See [Development Guide](Development) for more details.
 **Optional:**
 - Redis 6+ (for multi-instance)
 - NATS 2.9+ (alternative to Redis)
-- Icecast2 (for streaming)
 
 ### System Dependencies
 
@@ -395,7 +396,7 @@ sudo systemctl status grimnir-radio
 curl http://localhost:8080/health
 
 # Expected response:
-# {"status":"ok","version":"1.0.0"}
+# {"status":"ok","version":"1.18.64"}
 
 # Check logs
 # Docker:

@@ -1,9 +1,11 @@
 # Grimnir Radio — Software Engineering Spec
 
-**Version:** 0.0.1-alpha
-**Architecture:** Go-Based Broadcast Automation Platform (Liquidsoap Replacement)
+**Version:** 1.18.64
+**Architecture:** Go-Based Broadcast Automation Platform
+**License:** AGPL-3.0-or-later
+**Status:** Production-ready
 
-This document describes the architecture, design decisions, and technical specifications for Grimnir Radio, aligned with the vision of a modern broadcast automation system that combines the strengths of AzuraCast and LibreTime while replacing Liquidsoap with a more reliable, observable, and controllable media pipeline.
+This document describes the architecture, design decisions, and technical specifications for Grimnir Radio — a modern broadcast automation system combining professional scheduling, GStreamer-based audio processing, and a built-in HTTP stream relay, without dependency on Liquidsoap or Icecast.
 
 ---
 
@@ -24,21 +26,23 @@ This document describes the architecture, design decisions, and technical specif
 
 ## Context & Goals
 
-### ✓ IMPLEMENTED Goals
+### Implemented Goals
+
 - Deliver a reliable, deterministic radio automation control plane
+- Replace Liquidsoap with a graph-based media pipeline (GStreamer-based, gRPC-controlled)
 - Support multiple databases (PostgreSQL, MySQL, SQLite)
 - JWT-based authentication with RBAC
-- Event-driven architecture for inter-service communication
+- Event-driven architecture for inter-service communication (Redis/NATS/in-memory)
 - Multi-station/multi-mount architecture
 - API-first design (REST + WebSocket)
-
-### ⏳ PLANNED Goals
-- Replace Liquidsoap with graph-based media pipeline
-- Outperform legacy stacks in scheduling accuracy, live handover, and audio quality
-- Sample-accurate timing with professional DSP (loudness normalization, AGC, compression)
+- Sample-accurate timing with professional DSP (loudness normalization, AGC, compression, limiting, and 8+ additional node types)
 - Multiple outputs per station with isolated failure domains
-- Suitable for live broadcasting with priority-based source management
-- Production-grade observability (metrics, tracing, alerting)
+- Priority-based source management with 5-tier ladder
+- Production-grade observability (OpenTelemetry tracing, Prometheus metrics)
+- Built-in HTTP stream relay (ICY metadata, HLS, failover chains) — no Icecast required
+- Live DJ input (RTP, SRT, WebRTC)
+- Multi-instance horizontal scaling with Redis-based leader election and CRC32 consistent hashing
+- Migration tools for AzuraCast and LibreTime
 
 ---
 
@@ -47,7 +51,7 @@ This document describes the architecture, design decisions, and technical specif
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                    API Gateway (Go)                          │
-│         :8080 REST + :9090 gRPC + WebSocket + SSE            │
+│         :8080 REST + :9091 gRPC + WebSocket + SSE            │
 │              JWT Auth + RBAC + Rate Limiting                 │
 └───────┬──────────────────────────────────┬───────────────────┘
         │                                  │
@@ -76,16 +80,17 @@ This document describes the architecture, design decisions, and technical specif
    │                                                        │
    │  [Input] → [Decode] → [DSP Graph] → [Encode] → [Out] │
    │              ↓           ↓             ↓         ↓    │
-   │           Files      Loudness        MP3    Icecast-1 │
-   │           Live       AGC/Comp        AAC    Icecast-2 │
-   │           WebRTC     Limiter         Opus   HLS       │
-   │                      Ducking                Recording  │
+   │           Files      Loudness        MP3    HTTP Relay │
+   │           Live       AGC/Comp        AAC    HLS        │
+   │           WebRTC     Limiter         Opus   Recording  │
+   │                      Ducking                           │
+   │                      EQ/Gate                           │
    │                                                        │
    │  Telemetry: buffer_depth, dropouts, cpu, loudness     │
    └────────────────────────────────────────────────────────┘
 
 ┌────────────────────────────────────────────────────────────┐
-│         Realtime Event Bus (Redis/NATS)                   │
+│         Realtime Event Bus (Redis/NATS/in-memory)         │
 │  Events: now_playing, source_failure, buffer_health        │
 └────────────────────────────────────────────────────────────┘
 ```
@@ -94,74 +99,100 @@ This document describes the architecture, design decisions, and technical specif
 
 ## Process Architecture
 
-### Design Decision: Multiple Processes, Not Monolith
+### Two-Binary Design
 
-**Why?**
-- Scheduler crash ≠ audio stop
-- UI crash ≠ broadcast stop
-- Output failure ≠ playout failure
-- Easier to scale horizontally
-- Clearer observability boundaries
+**Binaries:**
 
-**Processes:**
-
-1. **API Gateway** (Go) - Port 8080/9090
+1. **`grimnirradio`** (Control Plane) - Port 8080
    - Single entry point for all API traffic
    - Authentication and authorization
-   - Request routing
+   - Scheduler (30-second tick, 48h rolling window)
+   - Executor pool (one goroutine per station)
+   - Priority system (5-tier ladder)
+   - Webstream relay with ICY/HLS/failover
    - WebSocket/SSE connections
+   - Event bus coordination
 
-2. **Planner** (Go) - Background service
-   - Generates time-ordered schedule timelines
-   - Runs periodically (every 5 minutes or on-demand)
-   - Deterministic Smart Block materialization
-   - Clock compilation
-   - Conflict detection
-
-3. **Executor Pool** (Go) - One goroutine per station
-   - Polls planner for upcoming events
-   - Executes timeline at precise times
-   - State machine per station
-   - Sends gRPC commands to media engine
-   - Monitors telemetry from media engine
-
-4. **Media Engine** (GStreamer) - One process per station
-   - Graph-based audio pipeline
+2. **`mediaengine`** (Media Engine) - Port 9091
+   - Graph-based audio pipeline (GStreamer)
    - gRPC server for control commands
+   - 12+ DSP node types
    - Telemetry stream back to executor
    - Multiple outputs per instance
    - Isolated failure domains
-
-5. **Background Workers** (Go) - Job queue processors
-   - Media analysis (LUFS, cue points, waveform)
-   - Transcoding
-   - Recording export
-   - Backup tasks
 
 ---
 
 ## Modules & Responsibilities
 
-### ✓ IMPLEMENTED Modules
+### Implemented Modules
 
 **`cmd/grimnirradio`**
 - Main binary entry point
 - Bootstraps all services
 - Graceful shutdown orchestration
 
+**`cmd/mediaengine`**
+- Separate media engine binary
+- gRPC server implementation
+- GStreamer graph builder and manager
+- Per-station pipeline isolation
+- Telemetry publisher
+
 **`internal/api`**
-- REST endpoints (stations, media, smart blocks, clocks, schedule, playout, analytics)
+- 26+ REST endpoints (stations, media, smart blocks, clocks, schedule, playout, analytics, webstreams, migrations, priority)
 - WebSocket event streaming
 - JWT middleware
 - RBAC enforcement
 - Request/response validation
 
-**`internal/scheduler`** (will be renamed → `internal/planner`)
+**`internal/scheduler`**
 - Smart Block rule evaluation
 - Clock template compilation
-- 48-hour rolling schedule generation
+- 48-hour rolling schedule generation (30-second tick)
 - Deterministic materialization (seeded random)
 - Quota enforcement, separation windows
+
+**`internal/executor`**
+- Per-station execution goroutines
+- State machine: Idle → Loading → Playing → Fading → Error → Stopped
+- Priority-based source management
+- gRPC client to media engine
+- Telemetry monitoring and failover logic
+
+**`internal/mediaengine`**
+- gRPC client for media engine control
+- Command wrappers: LoadGraph, Play, Stop, Fade, InsertEmergency, RouteLive
+- Telemetry stream consumer
+
+**`internal/priority`**
+- 5-tier priority ladder definitions and logic
+- Source priority: Emergency (0) → Live Override (1) → Live Scheduled (2) → Automation (3) → Fallback (4)
+- Conflict resolution
+
+**`internal/playout`**
+- Director and playback management
+- Joins relative media paths with `mediaRoot` before sending to media engine
+- Coordinates executor with media engine commands
+
+**`internal/webstream`**
+- Built-in HTTP/ICY stream relay
+- ICY metadata polling and injection; falls back to `icy-name`/`icy-description` headers when `StreamTitle` is empty
+- HLS output
+- Failover chains with exponential backoff and configurable grace windows
+- Preflight validation before scheduled slot begins
+- Now-playing updates via play history
+
+**`internal/live`**
+- Live DJ input authorization
+- RTP, SRT, WebRTC source support
+- Handover triggering via priority system
+- DJ connect/disconnect events
+
+**`internal/clock`**
+- Clock hour template processing
+- Slot compilation (smart block, hard item, stopset)
+- Schedule simulation
 
 **`internal/models`**
 - GORM data models for all entities
@@ -176,263 +207,145 @@ This document describes the architecture, design decisions, and technical specif
 **`internal/auth`**
 - JWT token issuance and validation
 - Claims structure (user_id, roles, station_id)
-- RBAC middleware
+- 3-tier RBAC middleware (admin, manager, dj)
 
 **`internal/events`**
-- In-memory pub/sub event bus
-- Event types: now_playing, health, schedule.update, dj.connect
-- Will be replaced with Redis/NATS
+- Event bus abstractions (in-memory, Redis Pub/Sub, NATS JetStream)
+- Event types: now_playing, health, schedule.update, dj.connect, webstream.failover, priority.change
+- Multi-instance support
 
 **`internal/media`**
 - File storage abstraction (filesystem or S3)
 - Upload handling (multipart)
-- Path generation per station/media ID
+- Path generation: relative paths in database, absolute paths sent to media engine
+- `Store()` returns relative path; `Delete()` joins with rootDir
 
-**`internal/analyzer`**
-- Job queue for media analysis
-- Basic loudness analysis (partial)
-- Cue point detection (planned)
-- Waveform extraction (planned)
-
-**`internal/live`**
-- Live source authorization
-- Handover triggering via events
-
-**`internal/playout`**
-- Basic GStreamer pipeline management
-- Pipeline reload, skip, stop controls
-- Will be replaced with gRPC client to media engine
+**`internal/migration`**
+- AzuraCast backup import
+- LibreTime backup import
+- Dry-run mode with diff preview
+- Progress tracking via WebSocket events
 
 **`internal/config`**
 - Environment variable loading
 - Validation and defaults
-- Dual naming support (GRIMNIR_* and RLM_*)
+- Dual naming support (`GRIMNIR_*` preferred, falls back to `RLM_*`)
 
 **`internal/logging`**
 - Zerolog configuration
 - Development vs production formatting
 - Request ID propagation
 
-**`internal/telemetry`**
-- Health check endpoints
-- Metrics placeholders
-
-**`internal/storage`**
-- Object storage abstraction (S3-compatible or filesystem)
-
-### ⏳ PLANNED Modules
-
-**`internal/planner`** (renamed from `scheduler`)
-- Pure timeline generator
-- No execution logic
-- Event-sourced state machine
-- Offline simulation capabilities
-
-**`internal/executor`** ⭐ NEW
-- Per-station execution goroutines
-- State machine: Idle → Preloading → Playing → Fading → Live → Emergency
-- Priority-based source management
-- gRPC client to media engine
-- Telemetry monitoring and failover logic
-
-**`internal/mediaengine`** ⭐ NEW
-- gRPC client for media engine control
-- Command wrappers: LoadGraph, Play, Stop, Fade, InsertEmergency, RouteLive
-- Telemetry stream consumer
-
-**`internal/priority`** ⭐ NEW
-- Priority tier definitions and logic
-- Source priority: Emergency (0) → Live Override (1) → Live Scheduled (2) → Automation (3) → Fallback (4)
-- Conflict resolution
-
-**`internal/dsp`** ⭐ NEW
-- DSP graph configuration builder
-- Node definitions: loudness, AGC, compressor, limiter, ducking, silence detector
-- GStreamer pipeline templates
-
-**`internal/eventbus`** (replacement for `internal/events`)
-- Redis Pub/Sub or NATS adapter
-- Multi-instance support
-- Event serialization (JSON or protobuf)
-
-**`cmd/mediaengine`** ⭐ NEW
-- Separate media engine binary
-- gRPC server implementation
-- GStreamer graph builder and manager
-- Per-station pipeline isolation
-- Telemetry publisher
+**`proto/mediaengine/v1/`**
+- Protobuf definitions for media engine gRPC interface
+- Service: LoadGraph, Play, Stop, Fade, InsertEmergency, RouteLive, StreamTelemetry
 
 ---
 
 ## Data Model
 
-### ✓ IMPLEMENTED Entities
+### Implemented Entities
 
-All entities currently exist in `internal/models/models.go`:
+All entities exist in `internal/models/`:
 
 - **users**: Authentication accounts (id, email, password_hash, role)
 - **stations**: Station definitions with timezone support
 - **mounts**: Output streams with encoder configuration
 - **encoder_presets**: GStreamer encoder templates
-- **media_items**: Audio files with metadata, analysis results, cue points
+- **media_items**: Audio files with metadata, analysis results, cue points, OriginalFilename, FileModifiedAt
 - **tags**: Metadata labels for categorization
 - **media_tag_links**: Many-to-many media↔tags
 - **smart_blocks**: Rule definitions with filters, quotas, separation
 - **clock_hours**: Hour templates with slots
 - **clock_slots**: Clock elements (smart_block, hard_item, stopset)
 - **schedule_entries**: Materialized schedule with time windows
-- **play_history**: Played tracks for analytics and separation rules
+- **play_history**: Played tracks for analytics and separation rules; updated with ICY metadata from webstreams
 - **analysis_jobs**: Analyzer work queue
-
-### ⏳ PLANNED Entities
-
-**`executor_states`** - Executor runtime state
-```go
-type ExecutorState struct {
-    ID            string    `gorm:"type:uuid;primaryKey"`
-    StationID     string    `gorm:"type:uuid;index"`
-    State         StateEnum `gorm:"type:varchar(32)"` // idle, preloading, playing, fading, live, emergency
-    CurrentPriority int     // 0-4
-    CurrentSourceID string   `gorm:"type:uuid"`
-    CurrentSourceType string `gorm:"type:varchar(32)"` // media, live, webstream, fallback
-    BufferDepth   int      // samples
-    LastHeartbeat time.Time
-    Metadata      map[string]any `gorm:"type:jsonb"`
-}
-```
-
-**`priority_sources`** - Active sources with priority
-```go
-type PrioritySource struct {
-    ID         string `gorm:"type:uuid;primaryKey"`
-    StationID  string `gorm:"type:uuid;index"`
-    MountID    string `gorm:"type:uuid;index"`
-    Priority   int    // 0=emergency, 1=live_override, 2=live_scheduled, 3=automation, 4=fallback
-    SourceType string `gorm:"type:varchar(32)"`
-    SourceID   string `gorm:"type:uuid"`
-    StartsAt   time.Time
-    EndsAt     *time.Time // nil = indefinite
-    Active     bool
-    Metadata   map[string]any `gorm:"type:jsonb"`
-}
-```
-
-**`webstreams`** - External stream definitions
-```go
-type Webstream struct {
-    ID            string         `gorm:"type:uuid;primaryKey"`
-    StationID     string         `gorm:"type:uuid;index"`
-    Name          string         `gorm:"index"`
-    URL           string         // primary URL
-    FallbackURLs  []string       `gorm:"type:jsonb"` // backup URLs
-    Headers       map[string]string `gorm:"type:jsonb"`
-    HealthState   string         `gorm:"type:varchar(32)"` // healthy, degraded, down
-    LastHealthCheck time.Time
-    Metadata      map[string]any `gorm:"type:jsonb"`
-}
-```
-
-**`dsp_graphs`** - Saved DSP configurations
-```go
-type DSPGraph struct {
-    ID          string         `gorm:"type:uuid;primaryKey"`
-    StationID   string         `gorm:"type:uuid;index"`
-    Name        string         `gorm:"index"`
-    Description string         `gorm:"type:text"`
-    Nodes       []DSPNode      `gorm:"type:jsonb"` // ordered list of DSP nodes
-    CreatedAt   time.Time
-    UpdatedAt   time.Time
-}
-
-type DSPNode struct {
-    Type   string         `json:"type"`   // loudness, agc, compressor, limiter, ducking, silence
-    Config map[string]any `json:"config"` // node-specific parameters
-}
-```
-
-**`migration_jobs`** - Import job tracking
-```go
-type MigrationJob struct {
-    ID         string `gorm:"type:uuid;primaryKey"`
-    Source     string `gorm:"type:varchar(32)"` // azuracast, libretime
-    Status     string `gorm:"type:varchar(32)"` // pending, running, complete, failed
-    Progress   int    // 0-100
-    ItemsTotal int
-    ItemsDone  int
-    ItemsFailed int
-    Errors     []string `gorm:"type:jsonb"`
-    CreatedAt  time.Time
-    UpdatedAt  time.Time
-}
-```
+- **executor_states**: Per-station runtime state (state enum, current priority, source type, heartbeat)
+- **priority_sources**: Active sources with priority tier, starts_at, ends_at, active flag
+- **webstreams**: External stream definitions with URL, fallback URLs, health state
 
 ---
 
 ## API Surface (v1)
 
-### ✓ IMPLEMENTED Endpoints
+### Implemented Endpoints
 
-All currently implemented endpoints remain as-is. See `docs/API_REFERENCE.md` for full documentation.
+**Auth:**
+- `POST /api/v1/auth/login` - Login → JWT token
+- `POST /api/v1/auth/refresh` - Refresh token
 
-**Summary:**
-- Auth: login, refresh
-- Stations: list, create, get
-- Mounts: list, create
-- Media: upload, get
-- Smart Blocks: list, create, materialize
-- Clocks: list, create, simulate
-- Schedule: list, refresh, update entry
-- Live: authorize, handover
-- Playout: reload, skip, stop
-- Analytics: now-playing, spins
-- Webhooks: track-start
-- Events: WebSocket stream
-- Health: health checks
+**Stations:**
+- `GET /api/v1/stations` - List stations
+- `POST /api/v1/stations` - Create station (admin, manager)
+- `GET /api/v1/stations/{id}` - Get station
 
-### ⏳ PLANNED Endpoints (New Architecture)
+**Mounts:**
+- `GET /api/v1/stations/{id}/mounts` - List mounts
+- `POST /api/v1/stations/{id}/mounts` - Create mount
+
+**Media:**
+- `POST /api/v1/media/upload` - Upload audio
+- `GET /api/v1/media/{id}` - Get media details
+
+**Smart Blocks:**
+- `GET /api/v1/smart-blocks` - List smart blocks
+- `POST /api/v1/smart-blocks` - Create
+- `POST /api/v1/smart-blocks/{id}/materialize` - Generate playlist
+
+**Clocks:**
+- `GET /api/v1/clocks` - List clocks
+- `POST /api/v1/clocks` - Create
+- `POST /api/v1/clocks/{id}/simulate` - Preview schedule
+
+**Schedule:**
+- `GET /api/v1/schedule` - Get upcoming entries
+- `POST /api/v1/schedule/refresh` - Rebuild
+- `PATCH /api/v1/schedule/{id}` - Modify entry
+
+**Live:**
+- `POST /api/v1/live/authorize` - Authorize live source
+- `POST /api/v1/live/handover` - Trigger live takeover
+
+**Playout:**
+- `POST /api/v1/playout/reload` - Restart pipeline
+- `POST /api/v1/playout/skip` - Skip track
+- `POST /api/v1/playout/stop` - Stop
 
 **Priority Management:**
-```
-POST   /api/v1/priority/sources                  # Create priority source
-GET    /api/v1/priority/sources                  # List active sources
-DELETE /api/v1/priority/sources/{sourceID}       # Remove priority source
-POST   /api/v1/priority/emergency                # Emergency takeover (priority 0)
-POST   /api/v1/priority/override                 # Manual override (priority 1)
-```
+- `POST /api/v1/priority/emergency` - Emergency takeover (priority 0)
+- `POST /api/v1/priority/override` - Manual override (priority 1)
+- `GET /api/v1/priority/sources` - List active sources
+- `DELETE /api/v1/priority/sources/{id}` - Remove source
 
 **Executor State:**
-```
-GET    /api/v1/executor/states                   # List all executor states
-GET    /api/v1/executor/states/{stationID}       # Get executor state for station
-```
-
-**DSP Graphs:**
-```
-GET    /api/v1/dsp-graphs                        # List DSP graphs
-POST   /api/v1/dsp-graphs                        # Create DSP graph
-GET    /api/v1/dsp-graphs/{graphID}              # Get DSP graph
-PATCH  /api/v1/dsp-graphs/{graphID}              # Update DSP graph
-DELETE /api/v1/dsp-graphs/{graphID}              # Delete DSP graph
-POST   /api/v1/dsp-graphs/{graphID}/apply        # Apply graph to station
-```
+- `GET /api/v1/executor/states` - List all executor states
+- `GET /api/v1/executor/states/{stationID}` - Get state for station
 
 **Webstreams:**
-```
-GET    /api/v1/webstreams                        # List webstreams
-POST   /api/v1/webstreams                        # Create webstream
-GET    /api/v1/webstreams/{streamID}             # Get webstream
-PATCH  /api/v1/webstreams/{streamID}             # Update webstream
-DELETE /api/v1/webstreams/{streamID}             # Delete webstream
-GET    /api/v1/webstreams/{streamID}/health      # Check health
-```
+- `GET /api/v1/webstreams` - List webstreams
+- `POST /api/v1/webstreams` - Create webstream
+- `GET /api/v1/webstreams/{id}` - Get webstream
+- `PATCH /api/v1/webstreams/{id}` - Update webstream
+- `DELETE /api/v1/webstreams/{id}` - Delete webstream
+- `GET /api/v1/webstreams/{id}/health` - Check health
 
 **Migrations:**
-```
-POST   /api/v1/migrations/azuracast              # Import AzuraCast backup
-POST   /api/v1/migrations/libretime              # Import LibreTime backup
-GET    /api/v1/migrations/{jobID}                # Migration status
-GET    /api/v1/migrations/{jobID}/events         # SSE progress stream
-```
+- `POST /api/v1/migrations/azuracast` - Import AzuraCast backup
+- `POST /api/v1/migrations/libretime` - Import LibreTime backup
+- `GET /api/v1/migrations/{jobID}` - Migration status
+- `GET /api/v1/migrations/{jobID}/events` - SSE progress stream
+
+**Analytics:**
+- `GET /api/v1/analytics/now-playing` - Current track
+- `GET /api/v1/analytics/spins` - Play history
+
+**Events:**
+- `GET /api/v1/events` - WebSocket stream
+
+**Health:**
+- `GET /healthz` - Health check
+- `GET /api/v1/health` - Detailed health
 
 **Media Engine Control (internal gRPC, not HTTP):**
 ```
@@ -451,49 +364,12 @@ rpc StreamTelemetry(TelemetryRequest) returns (stream Telemetry)
 
 ### Key Properties
 - **Deterministic**: Same inputs → same outputs
-- **Event-sourced**: State machine with recorded transitions
-- **Planner/Executor separation**: Timeline generation ≠ execution
-- **Offline simulation**: "What will play at time T?" without affecting live system
-
-### Scheduling Entities
-
-**Station** - Top-level broadcast entity
-- Timezone-aware
-- Independent schedule timeline
-- Isolated failure domain
-
-**Show** - Scheduled program block
-- Fixed time slot
-- Can contain tracks, webstreams, live sources
-- Priority: live_scheduled (2)
-
-**Rotation** - Smart Block automation
-- Rule-based track selection
-- Separation windows, quotas
-- Priority: automation (3)
-
-**Track** - Individual media item
-- File-based audio
-- Analyzed metadata (LUFS, cue points, BPM)
-
-**Live Source** - External input
-- Icecast/Shoutcast mount, RTP, SRT, WebRTC
-- Authorization required
-- Priority: live_scheduled (2) or live_override (1)
-
-**Override** - Manual intervention
-- Emergency insert
-- DJ takeover
-- Priority: emergency (0) or live_override (1)
-
-**Webstream** - External HTTP/ICY stream
-- Health monitoring
-- Fallback URL chains
-- Scheduled in clocks or as live sources
+- **30-second tick**: Scheduler runs every 30 seconds
+- **48-hour rolling window**: Schedule materialized 48 hours in advance
+- **Planner/Executor separation**: Timeline generation distinct from execution
 
 ### Timeline Generation
 
-**Planner Process:**
 1. Load clock templates for station
 2. Compile hour-by-hour structure
 3. Materialize Smart Blocks (deterministic seeded generation)
@@ -502,171 +378,55 @@ rpc StreamTelemetry(TelemetryRequest) returns (stream Telemetry)
 6. Persist timeline to `schedule_entries` table
 7. Publish `schedule.refresh` event
 
-**Executor Process:**
-1. Poll timeline for upcoming events (T-60s lookahead)
+### Executor Process
+
+1. Poll timeline for upcoming events (T-5 min lookahead)
 2. At T-30s: preload next item (download, decode, analyze)
 3. At T-5s: check priority (is there a higher-priority source?)
 4. At T: execute transition (fade out current, fade in next)
 5. Monitor telemetry (buffer health, dropouts)
-6. On failure: escalate to next priority level
+6. On failure: escalate to fallback
 
 ---
 
-## Media Engine Requirements
+## Media Engine
 
-### Design Goal
-**Replace Liquidsoap with a more reliable, observable, and controllable media pipeline.**
+### DSP Node Types (12+)
 
-### Core Responsibilities
-1. **Decode** → **DSP** → **Mix** → **Encode** → **Output**
-2. Sample-accurate timing
-3. Multiple outputs from one playout
-4. Live input ingest
-5. Graph-based pipeline (not scripting)
-
-### Recommended Implementation: GStreamer
-
-**Why GStreamer?**
-- Battle-tested (VLC, Pitivi, many pro tools use it)
-- Dynamic graph reconfiguration (no restarts)
-- Extensive plugin ecosystem
-- C library with Go bindings available
-- LGPL license
-
-**Alternative: FFmpeg**
-- Simpler but less flexible
-- Filter graph syntax more rigid
-- Better for transcoding, less ideal for live mixing
-
-**Alternative: Custom Rust/C++ Engine**
-- Maximum control
-- Significant development effort
-- Consider for later optimization phase
-
-### Audio Pipeline
-
-**Graph Structure:**
-
-```
-[Input Sources] ──┬──> [Decoder] ──> [Resampler] ──> [DSP Chain] ──> [Encoder Fork] ──┬──> [Output 1: Icecast]
-                  │                                                                    ├──> [Output 2: HLS]
-                  │                                                                    ├──> [Output 3: Recording]
-                  │                                                                    └──> [Output N: ...]
-                  └──> [Live Input Mixer]
-```
-
-**DSP Chain Nodes:**
-
-1. **Loudness Normalization** (EBU R128 / ATSC A/85)
-   - Target LUFS: -16.0 (configurable)
-   - True peak limit: -1.0 dBTP
-   - Integrated loudness measurement
-
-2. **AGC (Automatic Gain Control)**
-   - Maintains consistent signal level
-   - Target: -14.0 dB (configurable)
-   - Attack/release times
-
-3. **Compressor**
-   - Dynamic range compression
-   - Threshold: -20.0 dB
-   - Ratio: 3:1 (configurable)
-   - Attack: 5ms, Release: 50ms
-
-4. **Limiter**
-   - Brick-wall limiting
-   - Threshold: -1.0 dB
-   - Prevents clipping
-   - Look-ahead: 5ms
-
-5. **Ducking**
-   - Microphone over music
-   - Sidechain input from live mic
-   - Configurable duck amount (-12 dB typical)
-
-6. **Silence Detection**
-   - Dead air detection
-   - Threshold: -40 dB for 5 seconds
-   - Triggers failover to fallback audio
+1. **Loudness Normalization** - EBU R128 / ATSC A/85; target LUFS configurable; true peak limit
+2. **AGC (Automatic Gain Control)** - Maintains consistent signal level; attack/release times
+3. **Compressor** - Dynamic range compression; threshold, ratio, knee, attack, release, makeup gain
+4. **Limiter** - Brick-wall limiting; look-ahead; prevents clipping
+5. **EQ (Equalizer)** - Multi-band parametric equalization
+6. **Gate** - Noise gate; threshold-based silence suppression
+7. **Silence Detector** - Dead air detection; triggers failover to fallback
+8. **Ducking** - Sidechain ducking for microphone over music
+9. **Stereo Enhancer** - Stereo width processing
+10. **De-esser** - Sibilance reduction
+11. **Transient Shaper** - Attack/sustain shaping
+12. **Harmonic Exciter** - Harmonic enhancement
 
 ### Input Sources
 
-**File Inputs:**
-- MP3, AAC, FLAC, OGG, WAV
-- Seek support for cue points
-- Gapless playback
-
-**Live Inputs:**
-- Icecast/Shoutcast source client
-- RTP (RFC 3550)
-- SRT (Secure Reliable Transport)
+- MP3, AAC, FLAC, OGG, WAV (file-based with seek support for cue points)
+- RTP (RFC 3550) live input
+- SRT (Secure Reliable Transport) live input
 - WebRTC (browser-based DJ)
-- ALSA/JACK/PipeWire (local hardware)
+- External HTTP/ICY streams (via webstream relay)
 
 ### Output Formats
 
-**Streaming:**
-- Icecast (MP3, AAC, Opus)
+- HTTP stream relay (MP3, AAC, Opus) — built-in, no Icecast required
 - HLS (HTTP Live Streaming)
-- DASH (Dynamic Adaptive Streaming over HTTP)
-- SRT push
+- Recording (continuous timestamped files)
 
-**Recording:**
-- Continuous recording to timestamped files
-- Rotation policy (keep N days, max size)
-- Format: MP3 or FLAC (configurable)
+### Media Path Handling
 
-### Output Isolation
+**Critical**: Media paths in the database are **relative** (e.g., `station_id/ab/cd/file.audio`), not absolute.
 
-**Critical Requirement:** One output failure ≠ all outputs fail
-
-**Implementation:**
-- Each output is a separate GStreamer branch
-- Branch failure handled gracefully
-- Telemetry reports per-output health
-- Main pipeline continues if one output drops
-
----
-
-## Control Plane Requirements
-
-### All Actions Controllable via API
-
-**No CLI glue scripts. No manual GStreamer command editing.**
-
-All media engine control happens through:
-1. HTTP API (user-facing)
-2. gRPC API (executor → media engine)
-
-### Real-Time Event Stream
-
-**Event Types:**
-- `now_playing` - Track metadata, started_at, duration
-- `source_failure` - Live source disconnected, webstream down
-- `buffer_health` - Buffer depth in samples, dropout count
-- `loudness_metrics` - Current LUFS, integrated LUFS, true peak
-- `silence_detected` - Dead air alert
-- `output_health` - Per-output status (up, degraded, down)
-- `priority_change` - Priority source activated/deactivated
-
-**Transport:**
-- WebSocket (for browsers)
-- SSE (Server-Sent Events, for simple clients)
-- Redis Pub/Sub (for Go services)
-
-### Graceful Reloads
-
-**No Restarts Required For:**
-- Schedule changes
-- Smart Block rule updates
-- Clock modifications
-- DSP graph changes (graceful crossfade to new graph)
-- Configuration updates (except network binds)
-
-**Restart Required For:**
-- Binary updates
-- Database connection changes
-- Major GStreamer pipeline architecture changes
+- `internal/media/storage_fs.go`: `Store()` returns relative path, `Delete()` joins with rootDir
+- `internal/playout/director.go`: Joins relative paths with `mediaRoot` before sending to media engine
+- The media engine receives **absolute paths** via gRPC
 
 ---
 
@@ -689,56 +449,12 @@ Priority 4: Fallback          [DEAD AIR PREVENTION]
 
 ### Priority Rules
 
-1. **Lower number = higher priority**
-2. **Active priority source preempts all higher numbers**
-3. **Equal priority → first in time wins**
-4. **Priority 0 interrupts immediately (< 500ms)**
-5. **Priority 1-2 fade out current (configurable fade time)**
-6. **Priority 3-4 wait for natural transition**
-
-### State Transitions
-
-```
-Current State: Automation (Priority 3)
-Playing: Track 4 of 10 from Smart Block
-
-Event: Emergency Alert (Priority 0)
-  ↓
-Executor: Immediate stop
-  ↓
-Send: InsertEmergency(audio: "/alerts/eas.mp3")
-  ↓
-Media Engine: Stop current, play alert, telemetry: {priority: 0}
-  ↓
-Alert finishes
-  ↓
-Resume: Automation (Priority 3) at Track 5
-```
-
-### API Examples
-
-**Emergency Takeover:**
-```bash
-POST /api/v1/priority/emergency
-{
-  "station_id": "uuid",
-  "mount_id": "uuid",
-  "audio_file": "/alerts/eas.mp3",
-  "duration_seconds": 30
-}
-```
-
-**Live Override:**
-```bash
-POST /api/v1/priority/override
-{
-  "station_id": "uuid",
-  "mount_id": "uuid",
-  "priority": 1,
-  "source_type": "live_icecast",
-  "source_url": "icecast://dj:password@localhost:8000/live"
-}
-```
+1. Lower number = higher priority
+2. Active priority source preempts all higher numbers
+3. Equal priority → first in time wins
+4. Priority 0 interrupts immediately (< 500ms)
+5. Priority 1-2 fade out current (configurable fade time)
+6. Priority 3-4 wait for natural transition
 
 ---
 
@@ -756,7 +472,7 @@ grimnir_planner_separation_violations_total{station_id}
 
 **Executor Metrics:**
 ```
-grimnir_executor_state{station_id, state}              # Gauge: current state
+grimnir_executor_state{station_id, state}
 grimnir_executor_transition_duration_seconds{station_id}
 grimnir_executor_priority_changes_total{station_id, from_priority, to_priority}
 ```
@@ -766,9 +482,9 @@ grimnir_executor_priority_changes_total{station_id, from_priority, to_priority}
 grimnir_media_buffer_depth_samples{station_id}
 grimnir_media_dropouts_total{station_id}
 grimnir_media_cpu_usage_percent{station_id}
-grimnir_media_loudness_lufs{station_id}                # Current integrated LUFS
+grimnir_media_loudness_lufs{station_id}
 grimnir_media_true_peak_dbtp{station_id}
-grimnir_media_output_health{station_id, output_id}     # 0=down, 1=up
+grimnir_media_output_health{station_id, output_id}
 ```
 
 **API Metrics:**
@@ -778,6 +494,14 @@ grimnir_api_requests_total{endpoint, method, status}
 grimnir_api_active_websockets{event_type}
 ```
 
+### Tracing (OpenTelemetry)
+
+```bash
+GRIMNIR_TRACING_ENABLED=true
+GRIMNIR_OTLP_ENDPOINT=localhost:4317
+GRIMNIR_TRACING_SAMPLE_RATE=0.1
+```
+
 ### Logging
 
 **Structured Logging (Zerolog):**
@@ -785,399 +509,46 @@ grimnir_api_active_websockets{event_type}
 - Console format in development
 - Fields: `timestamp`, `level`, `message`, `station_id`, `request_id`, `user_id`, `component`
 
-**Log Levels:**
-- `debug`: Detailed execution flow
-- `info`: Normal operations (schedule refresh, track start, live connect)
-- `warn`: Recoverable issues (webstream down, buffer underrun)
-- `error`: Failures requiring attention (executor crash, database error)
-
-**Correlation:**
-- `request_id`: Traces HTTP request → planner → executor → media engine
-- `station_id`: Isolates logs per station
-- `span_id` / `trace_id`: Distributed tracing (OpenTelemetry)
-
 ### Failure Domains
-
-**Critical Principle:** Failures must be isolated
 
 | Component Fails | What Stops | What Continues |
 |-----------------|------------|----------------|
-| API Gateway     | HTTP requests | Playout, executor, media engine |
-| Planner         | Schedule updates | Current playout, executor follows existing timeline |
+| API Gateway | HTTP requests | Playout, executor, media engine |
+| Scheduler | Schedule updates | Current playout, executor follows existing timeline |
 | Executor (one station) | That station's playout | All other stations |
 | Media Engine (one station) | That station's outputs | All other stations |
 | Output (one stream) | That stream | All other outputs on same station |
-| Database        | Writes (reads from cache) | Playout from memory timeline |
-| Redis/NATS      | New event subscriptions | Existing subscriptions, playout |
-
-**Recovery Strategies:**
-- **Planner crash**: Executor continues with last-known timeline until planner restarts
-- **Executor crash**: Media engine continues current track; executor restarts and resumes
-- **Media Engine crash**: Executor detects via gRPC failure, restarts media engine, resumes from last known position
-- **Output failure**: Executor logs error, continues with other outputs
-- **Database failure**: Executor/planner use last-known state from memory; retry connection with exponential backoff
+| Database | Writes (reads from cache) | Playout from memory timeline |
+| Redis/NATS | New event subscriptions | Existing subscriptions, playout |
 
 ---
 
 ## Configuration
 
-### Declarative Configuration (YAML)
+### Key Environment Variables
 
-**Design Principle:** No embedded logic or scripting DSL. Configuration is data, not code.
-
-**Example: Station Configuration**
-
-```yaml
-# /etc/grimnirradio/stations/wgmr.yaml
-station:
-  id: "uuid"
-  name: "WGMR FM"
-  timezone: "America/New_York"
-
-mounts:
-  - id: "mount-main"
-    name: "Main Stream 128k MP3"
-    outputs:
-      - type: icecast
-        url: "icecast://source:password@localhost:8000/stream"
-        format: mp3
-        bitrate_kbps: 128
-        channels: 2
-        sample_rate: 44100
-
-      - type: hls
-        path: "/var/www/hls/wgmr"
-        segment_duration_sec: 4
-        playlist_size: 6
-
-      - type: recording
-        path: "/var/recordings/wgmr"
-        format: mp3
-        bitrate_kbps: 192
-        rotation_days: 30
-        max_size_gb: 100
-
-dsp_graph:
-  nodes:
-    - type: loudness_normalize
-      config:
-        target_lufs: -16.0
-        true_peak_limit_dbtp: -1.0
-        integrated_window_sec: 3.0
-
-    - type: agc
-      config:
-        enabled: true
-        target_level_db: -14.0
-        max_gain_db: 12.0
-        attack_ms: 10
-        release_ms: 100
-
-    - type: compressor
-      config:
-        threshold_db: -20.0
-        ratio: 3.0
-        knee_db: 6.0
-        attack_ms: 5
-        release_ms: 50
-        makeup_gain_db: 2.0
-
-    - type: limiter
-      config:
-        threshold_db: -1.0
-        lookahead_ms: 5
-        release_ms: 10
-
-    - type: silence_detector
-      config:
-        threshold_db: -40.0
-        duration_sec: 5.0
-        action: failover_to_fallback
-
-failover:
-  live_timeout_sec: 30
-  automation_fallback_enabled: true
-  fallback_audio_path: "/media/fallback/emergency.mp3"
-  fallback_audio_loop: true
-
-priorities:
-  emergency: 0
-  live_override: 1
-  live_scheduled: 2
-  automation: 3
-  fallback: 4
+```bash
+GRIMNIR_DB_DSN="postgres://..."         # Database connection string
+GRIMNIR_REDIS_ADDR=localhost:6379       # Redis for events/leadership
+GRIMNIR_MEDIA_ENGINE_GRPC_ADDR=localhost:9091  # Media engine gRPC
+GRIMNIR_MEDIA_ROOT=/var/lib/grimnir/media      # Media base directory
+GRIMNIR_JWT_SIGNING_KEY=secret          # JWT signing secret
+GRIMNIR_HTTP_PORT=8080                  # HTTP port
+GRIMNIR_METRICS_BIND=127.0.0.1:9000    # Prometheus metrics endpoint
+GRIMNIR_TRACING_ENABLED=true           # OpenTelemetry tracing
+GRIMNIR_OTLP_ENDPOINT=localhost:4317   # OTLP collector
+GRIMNIR_EVENT_BUS_BACKEND=redis        # redis | nats | memory
+GRIMNIR_NATS_URL=nats://localhost:4222 # NATS (if selected)
 ```
 
-**Configuration Loading:**
-- Environment variables override config files
-- Config files validated on load (schema validation)
-- Invalid config prevents startup (fail-fast)
-- Config changes trigger graceful reload (no downtime)
-
----
-
-## Data Stores
-
-### PostgreSQL (Primary)
-**What:** Persistent, transactional data
-- Users, stations, mounts, media, smart blocks, clocks, schedules, play history
-- Connection pooling via GORM
-- Migrations via embedded SQL files
-
-### MySQL (Supported)
-**What:** Alternative to PostgreSQL
-- All same data as PostgreSQL
-- Testing via CI matrix
-
-### SQLite (Development/Single-Node)
-**What:** Embedded database for simplicity
-- Same schema as PostgreSQL/MySQL
-- Foreign keys enabled
-- Not recommended for production multi-station
-
-### Redis (Multi-Instance)
-**What:** Realtime event bus, ephemeral state
-- Pub/Sub for events (now_playing, source_failure, buffer_health, etc.)
-- Executor state cache (executor_states table mirrored)
-- WebSocket subscription management
-- TTL-based cleanup
-
-### NATS (Alternative to Redis)
-**What:** Realtime event bus, more scalable
-- Subject-based routing
-- JetStream for persistence (optional)
-- Lower latency than Redis for high-throughput
-
-### Object Storage (S3-Compatible)
-**What:** Media files, recordings, backups
-- S3, MinIO, Wasabi, Backblaze B2
-- Fallback to local filesystem
-- Path structure: `s3://bucket/stations/{station_id}/media/{media_id}.mp3`
-
----
-
-## Security
-
-### ✓ IMPLEMENTED
-
-- JWT-based authentication with 15-minute TTL
-- RBAC with three roles: admin, manager, dj
-- Route-level middleware for auth and role enforcement
-- Bcrypt password hashing (cost 10)
-- SQL injection protection via GORM parameterization
-- Request context for auth claims propagation
-
-### ⏳ PLANNED
-
-**Enhanced Security:**
-- Optional OIDC/OAuth2 integration for SSO
-- Refresh token rotation (sliding window)
-- API key authentication for webhooks/integrations
-- Rate limiting on public endpoints (per IP, per user)
-- Audit logging for sensitive operations (schedule changes, priority overrides)
-- IP allowlisting for admin endpoints
-- TLS for gRPC media engine connections
-
-**Media Engine Security:**
-- gRPC TLS with mutual authentication
-- Executor → Media Engine: authenticated gRPC calls
-- No direct HTTP access to media engine (internal only)
-
----
-
-## Performance Targets
-
-### ⏳ PLANNED (Not Yet Benchmarked)
-
-**Planner:**
-- Schedule build: < 500ms for 1-hour window (warm cache)
-- Smart block materialization: < 200ms for 15-minute block
-- Clock compilation: < 100ms per clock
-
-**Executor:**
-- State transition: < 100ms (fade commands excluded)
-- Priority override: < 500ms (emergency), < 2s (live)
-- Telemetry processing: < 10ms per event
-
-**Media Engine:**
-- Buffer depth: 2-5 seconds audio (configurable)
-- Dropout rate: 0 in nominal conditions
-- CPU usage: < 20% per station (typical hardware)
-- Latency (file → output): < 100ms
-
-**API:**
-- Request p95 latency: < 100ms (excluding long-running operations)
-- WebSocket event delivery: < 10ms
-- Concurrent WebSocket clients: 100+ per instance
-
-**System:**
-- Support 10+ stations per instance (typical VPS)
-- 3 outputs per station = 30 concurrent outputs
-- 24/7 operation without restarts
-
----
-
-## Acceptance Criteria
-
-### ✓ IMPLEMENTED
-
-- Deterministic Smart Block materialization given identical seed and inputs
-- 48h rolling schedule persists and reconciles on media changes
-- JWT authentication with role-based access control
-- Multi-database support (PostgreSQL, MySQL, SQLite)
-- Event bus pub/sub with WebSocket streaming
-- Media upload with analysis job queuing
-- Schedule refresh and manual entry updates
-- API health checks functional
-
-### ⏳ PLANNED
-
-**Planner/Executor Split:**
-- Planner generates timeline independently of executor
-- Executor polls timeline and executes at precise times
-- Executor continues with last timeline if planner crashes
-
-**Priority System:**
-- Emergency (0) interrupts immediately (< 500ms)
-- Live override (1) preempts automation with fade
-- Priorities enforced correctly under all scenarios
-- State machine tested with all priority transitions
-
-**Media Engine:**
-- gRPC control interface functional
-- Graph-based DSP pipeline configurable via protobuf
-- Multiple outputs isolated (one failure ≠ all fail)
-- Telemetry stream delivers metrics every 1 second
-
-**Audio Quality:**
-- Loudness normalization enforced (target ±0.5 LU)
-- Zero underruns during 24-hour stress test
-- Crossfades smooth (no clicks/pops)
-- Live input failover < 3 seconds
-
-**Observability:**
-- All metrics exported to Prometheus
-- Distributed traces show end-to-end flow
-- Alerts fire correctly for test scenarios
-
-**Multi-Instance:**
-- Stateless API instances scale horizontally
-- Redis/NATS event bus handles 100+ events/sec
-- Leader election ensures single active planner
-
----
-
-## Test Strategy
-
-### ✓ IMPLEMENTED
-
-- Unit tests: rule evaluation, scheduler slotting, API validation
-- Race detector enabled in tests
-- Test coverage tracking via `go test -cover`
-
-### ⏳ PLANNED
-
-**Unit Tests:**
-- Planner: clock compilation, Smart Block materialization, conflict detection
-- Executor: state machine transitions, priority logic
-- Media Engine client: gRPC command serialization
-- Priority: source comparison, conflict resolution
-
-**Integration Tests:**
-- End-to-end: API → Planner → Executor → Media Engine (mock) → Output
-- Database: test all queries with PostgreSQL/MySQL/SQLite
-- Event bus: Redis/NATS pub/sub under load
-- Auth: JWT issuance, validation, expiry, refresh
-
-**Stress Tests:**
-- 10 stations, 3 outputs each, 24-hour continuous run
-- Schedule updates during playout
-- Priority overrides during playback
-- Output failures and recovery
-- Media engine restarts
-
-**Chaos Engineering:**
-- Kill executor (random station) - expect: station resumes, others unaffected
-- Kill media engine (random station) - expect: executor restarts media engine
-- Kill database - expect: system continues with cached timeline
-- Network partition - expect: executors operate independently, reconcile on recovery
-- Slow disk I/O - expect: buffering handles delays, no dropouts
-
-**Performance Benchmarks:**
-- Go benchmarks for critical paths (schedule build, smart block generation)
-- Media engine: measure CPU per station, buffer depth stability
-- API: load test with concurrent requests (100+ RPS)
-
----
-
-## Release Plan
-
-### Phase 1: Control Plane ✓ MOSTLY COMPLETE
-- Core Go monolith setup ✓
-- DB manager with migrations ✓
-- Basic API endpoints ✓
-- Logging/metrics infrastructure ✓
-- Authentication and RBAC ✓
-
-### Phase 2: Smart Scheduling ✓ MOSTLY COMPLETE
-- Smart Blocks with rule engine ✓
-- Scheduler rolling plans ✓
-- Clock templates ✓
-- Schedule refresh API ✓
-- Smart block materialization ✓
-
-### Phase 3: Media Operations ✓ PARTIAL
-- Media upload API ✓
-- Analyzer pipeline (partial implementation) ⏳
-- Loudness analysis (basic) ✓
-- Cue point detection ⏳
-- Waveform extraction ⏳
-
-### Phase 4A: Foundation Refactoring ⏳ NEXT (4-6 weeks)
-- Split scheduler → planner + executor ⏳
-- gRPC media engine interface design ⏳
-- Priority system (5-tier) ⏳
-- Telemetry channel (media engine → Go) ⏳
-
-### Phase 4B: Media Engine Implementation ⏳ (6-8 weeks)
-- gRPC media engine server (separate process) ⏳
-- Graph-based DSP pipeline ⏳
-- Multiple outputs with isolation ⏳
-- Live input integration ⏳
-- Recording sink ⏳
-
-### Phase 4C: Observability & Multi-Instance ⏳ (4-6 weeks)
-- Redis/NATS event bus ⏳
-- Complete Prometheus metrics ⏳
-- Distributed tracing (OpenTelemetry) ⏳
-- AlertManager integration ⏳
-- Multi-instance deployment support ⏳
-
-### Phase 5: Advanced Features ⏳ (6-8 weeks)
-- Emergency Alert System (EAS) ⏳
-- Webstream relay with failover ⏳
-- AzuraCast/LibreTime migration tools ⏳
-- Advanced scheduling features ⏳
-
-### Phase 6: WebDJ & 1.0 Release ⏳ (8-10 weeks)
-- WebDJ interface ⏳
-- Voice tracking ⏳
-- Listener statistics ⏳
-- Public API ⏳
-- Complete documentation ⏳
-- Production deployment guides ⏳
-- Performance tuning guides ⏳
-
-**Total Timeline:** 6-8 months from current state to 1.0
+`GRIMNIR_*` prefix is preferred; `RLM_*` variants accepted for backward compatibility.
 
 ---
 
 ## Technology Stack
 
-### ✓ IMPLEMENTED
-
 **Core:**
-- Go 1.22.2
+- Go 1.24
 - Chi v5 (HTTP router)
 - GORM (ORM with PostgreSQL/MySQL/SQLite)
 - Zerolog (structured logging)
@@ -1185,55 +556,48 @@ priorities:
 - golang-jwt/jwt/v5 (JWT auth)
 - google/uuid (UUID generation)
 - golang.org/x/crypto (bcrypt)
+- google.golang.org/grpc (media engine control)
+- google.golang.org/protobuf (message serialization)
+- github.com/go-redis/redis/v9 (event bus)
+- github.com/nats-io/nats.go (alternative event bus)
+- go.opentelemetry.io/otel (distributed tracing)
+- github.com/prometheus/client_golang (metrics)
 
 **External:**
-- GStreamer 1.0 (audio processing)
+- GStreamer 1.0 with plugins: base, good, bad, ugly (audio processing)
 - PostgreSQL 12+ / MySQL 8+ / SQLite 3 (database)
-- Icecast 2.4+ / Shoutcast 2+ (streaming servers)
 - S3-compatible object storage (optional)
+- Redis (event bus and leader election)
+- NATS (alternative event bus)
 
-### ⏳ PLANNED
+---
 
-**Go Additions:**
-- gRPC (`google.golang.org/grpc`) - media engine control
-- Protobuf (`google.golang.org/protobuf`) - message serialization
-- Redis client (`github.com/go-redis/redis/v9`) - event bus
-- NATS client (`github.com/nats-io/nats.go`) - alternative event bus
-- OpenTelemetry (`go.opentelemetry.io/otel`) - distributed tracing
-- Prometheus client (`github.com/prometheus/client_golang`) - metrics
+## Security
 
-**Observability:**
-- Prometheus (metrics collection)
-- Grafana (dashboards)
-- Jaeger or Tempo (distributed tracing)
-- AlertManager (alerting)
-
-**Media Engine:**
-- GStreamer 1.0 with plugins: base, good, bad, ugly
-- gRPC server (C++/Rust wrapper around GStreamer)
+**Implemented:**
+- JWT-based authentication with 15-minute TTL
+- RBAC with three roles: admin, manager, dj
+- Route-level middleware for auth and role enforcement
+- Bcrypt password hashing (cost 10)
+- SQL injection protection via GORM parameterization
+- Request context for auth claims propagation
+- TLS via reverse proxy (nginx/caddy)
+- Metrics endpoint localhost-only by default
 
 ---
 
 ## Non-Goals
 
-Per the design brief, these are explicitly **out of scope**:
+Per the design brief, these are explicitly out of scope:
 
-❌ **No embedded audio scripting language** - No Liquidsoap DSL, no Lua, no JavaScript audio scripting
-❌ **No per-output encoders duplicating work** - One decode/DSP chain → multiple encoder forks
-❌ **No monolithic single process** - Separate API, planner, executor, media engine processes
-❌ **No CLI glue scripts** - All control via API (HTTP or gRPC)
-❌ **No restart for schedule changes** - Dynamic reconfiguration only
+- No embedded audio scripting language - No Liquidsoap DSL, no Lua, no JavaScript audio scripting
+- No dependency on Icecast — built-in HTTP stream relay handles all output
+- No per-output encoders duplicating work - One decode/DSP chain, multiple encoder forks
+- No CLI glue scripts - All control via API (HTTP or gRPC)
+- No restart for schedule changes - Dynamic reconfiguration only
 
 ---
 
 ## Summary
 
-Grimnir Radio is being architected as a modern, Go-controlled broadcast automation platform that **replaces Liquidsoap** with a more reliable, observable, and controllable media pipeline. The system follows the principle of **"Go owns the control plane, a dedicated media engine owns real-time audio"** with clean separation of concerns, isolated failure domains, and no audio scripting DSL.
-
-**Current State:** Strong foundations (API, auth, scheduling, multi-station) with ~60% alignment to design brief.
-
-**Next Phase:** Refactor scheduler → planner + executor split, design gRPC media engine interface, implement 5-tier priority system. This foundational work enables all subsequent phases.
-
-**End Goal (1.0):** Professional broadcast automation suitable for 24/7 unattended operation, live broadcasting, multi-station hosting, with production-grade observability and reliability.
-
-**Timeline:** 6-8 months to 1.0 release.
+Grimnir Radio v1.18.64 is a production-ready Go broadcast automation platform. The system implements the **"Go owns the control plane, a dedicated media engine owns real-time audio"** architecture with clean separation of concerns, isolated failure domains, 5-tier priority management, a built-in HTTP stream relay (no Icecast dependency), 12+ DSP node types, multi-instance horizontal scaling, migration tools for AzuraCast and LibreTime, and full OpenTelemetry/Prometheus observability.

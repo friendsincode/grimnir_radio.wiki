@@ -1,6 +1,6 @@
 # Configuration Guide
 
-Grimnir Radio is configured via environment variables or configuration files.
+Grimnir Radio is configured via environment variables. All variables use the `GRIMNIR_*` prefix, with `RLM_*` accepted as a fallback for compatibility with older deployments.
 
 ## Environment Variables
 
@@ -28,11 +28,13 @@ GRIMNIR_DB_DSN=postgres://user:pass@host:5432/db?sslmode=disable
 GRIMNIR_JWT_SIGNING_KEY=your-secret-key-here  # Required! Use strong random string
 ```
 
+JWT-based authentication is used for all API requests. Provide the token via the `Authorization: Bearer <token>` header.
+
 ### Media Storage
 
 **Filesystem (default):**
 ```bash
-GRIMNIR_MEDIA_ROOT=/var/lib/grimnir-radio/media
+GRIMNIR_MEDIA_ROOT=/var/lib/grimnir/media
 ```
 
 **S3-Compatible:**
@@ -84,7 +86,7 @@ GRIMNIR_INSTANCE_ID=instance-1        # Unique per instance
 
 **Metrics:**
 ```bash
-GRIMNIR_METRICS_BIND=0.0.0.0:9000  # Prometheus metrics endpoint
+GRIMNIR_METRICS_BIND=0.0.0.0:9000  # Prometheus metrics endpoint (port 9000)
 ```
 
 **Tracing:**
@@ -103,9 +105,9 @@ GRIMNIR_SCHEDULER_LOOKAHEAD_MINUTES=2880  # 48 hours (default)
 ### Media Engine
 
 ```bash
-MEDIAENGINE_GRPC_ADDR=localhost:9091   # Media engine gRPC address
-MEDIAENGINE_GRPC_BIND=0.0.0.0          # Media engine bind address
-MEDIAENGINE_GRPC_PORT=9091             # Media engine gRPC port
+GRIMNIR_MEDIA_ENGINE_GRPC_ADDR=localhost:9091   # Media engine gRPC address (control plane connects to this)
+MEDIAENGINE_GRPC_BIND=0.0.0.0                   # Media engine bind address
+MEDIAENGINE_GRPC_PORT=9091                       # Media engine gRPC port
 ```
 
 ## Configuration Files
@@ -128,13 +130,10 @@ GRIMNIR_HTTP_PORT=8080
 GRIMNIR_DB_BACKEND=postgres
 GRIMNIR_DB_DSN=postgres://grimnir:password@localhost:5432/grimnir_radio?sslmode=disable
 GRIMNIR_JWT_SIGNING_KEY=$(openssl rand -base64 32)
-GRIMNIR_MEDIA_ROOT=/var/lib/grimnir-radio/media
+GRIMNIR_MEDIA_ROOT=/var/lib/grimnir/media
 GRIMNIR_REDIS_ADDR=localhost:6379
+GRIMNIR_MEDIA_ENGINE_GRPC_ADDR=localhost:9091
 ```
-
-### YAML Configuration (Future)
-
-YAML configuration support is planned for version 1.2.0.
 
 ## Docker Compose Configuration
 
@@ -243,6 +242,7 @@ GRIMNIR_S3_REGION=us-east-1
 GRIMNIR_LEADER_ELECTION_ENABLED=true
 GRIMNIR_TRACING_ENABLED=true
 GRIMNIR_TRACING_SAMPLE_RATE=0.1
+GRIMNIR_MEDIA_ENGINE_GRPC_ADDR=mediaengine:9091
 ```
 
 ## Configuration Reference

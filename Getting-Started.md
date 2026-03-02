@@ -25,9 +25,11 @@ The script will guide you through:
 ### What Gets Installed
 
 - **Grimnir Radio** control plane (HTTP API on port 8080)
+- **Media Engine** GStreamer-based audio processor (gRPC on port 9091)
 - **PostgreSQL** database for metadata
 - **Redis** for event bus and caching
-- **Icecast2** streaming server (port 8000)
+
+The control plane includes a built-in HTTP stream relay on port 8088. No external Icecast server is required or managed by Grimnir Radio.
 
 Access the API at `http://localhost:8080`
 
@@ -118,7 +120,7 @@ curl -X POST http://localhost:8080/api/v1/mounts \
   -d '{
     "station_id": "STATION_ID",
     "name": "main",
-    "url": "http://localhost:8000/live",
+    "url": "http://localhost:8088/stream/STATION_ID",
     "format": "mp3",
     "bitrate": 128
   }'
@@ -183,7 +185,7 @@ curl -X POST http://localhost:8080/api/v1/clocks \
 
 ### Port Already in Use
 
-If ports 8080 (API) or 8000 (Icecast) are in use:
+If port 8080 (API) is in use:
 
 ```bash
 # Docker: Edit docker-compose.yml ports

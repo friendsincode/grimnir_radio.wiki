@@ -32,17 +32,16 @@ cd grimnir_radio
 ```
 
 The script will:
-1. ✓ Check Docker and Docker Compose are installed
-2. ✓ Create `.env` file with secure random passwords
-3. ✓ Build Docker images
-4. ✓ Start all services (API, Media Engine, PostgreSQL, Redis, Icecast2)
-5. ✓ Display access URLs and credentials
+1. Check Docker and Docker Compose are installed
+2. Create `.env` file with secure random passwords
+3. Build Docker images
+4. Start all services (Control Plane, Media Engine, PostgreSQL, Redis)
+5. Display access URLs and credentials
 
 **Default URLs:**
 - API: http://localhost:8080
 - Metrics: http://localhost:9000/metrics
-- Icecast2: http://localhost:8000
-- Icecast Admin: http://localhost:8000/admin
+- Built-in Stream: http://localhost:8088
 
 ---
 
@@ -69,9 +68,9 @@ The script will:
 
 Ensure these ports are available:
 - **8080** - Grimnir Radio HTTP API
+- **8088** - Built-in stream relay (listener-facing)
 - **9000** - Prometheus metrics
 - **9091** - Media Engine gRPC
-- **8000** - Icecast2 streaming server
 - **5432** - PostgreSQL database
 - **6379** - Redis
 
@@ -84,14 +83,13 @@ Ensure these ports are available:
 Full production-ready deployment with all dependencies included.
 
 **What's Included:**
-- ✓ Grimnir Radio Control Plane
-- ✓ Media Engine (GStreamer)
-- ✓ PostgreSQL database
-- ✓ Redis (event bus & leader election)
-- ✓ Icecast2 streaming server
-- ✓ Health checks on all services
-- ✓ Auto-generated secure passwords
-- ✓ Persistent data volumes
+- Grimnir Radio Control Plane
+- Media Engine (GStreamer) with built-in stream relay
+- PostgreSQL database
+- Redis (event bus & leader election)
+- Health checks on all services
+- Auto-generated secure passwords
+- Persistent data volumes
 
 **Deploy:**
 
@@ -202,17 +200,6 @@ JWT_SIGNING_KEY=your-random-secret-change-in-production
 GRIMNIR_JWT_TTL_MINUTES=15
 ```
 
-#### Icecast2
-
-```bash
-ICECAST_ADMIN_USERNAME=admin
-ICECAST_ADMIN_PASSWORD=secure-password
-ICECAST_SOURCE_PASSWORD=source-password
-ICECAST_PORT=8000
-ICECAST_MAX_CLIENTS=100
-ICECAST_MAX_SOURCES=10
-```
-
 #### Media Storage
 
 ```bash
@@ -288,15 +275,15 @@ services:
 ┌────────────────▼────────────────────────────┐
 │        Grimnir Radio Control Plane          │
 │         (HTTP API, Scheduler)               │
-│              Port: 8080, 9000               │
-└──┬─────────┬─────────┬───────────┬──────────┘
-   │         │         │           │
-   ▼         ▼         ▼           ▼
-┌──────┐ ┌────────┐ ┌──────┐ ┌──────────┐
-│ DB   │ │ Redis  │ │Media │ │ Icecast2 │
-│(PG)  │ │        │ │Engine│ │          │
-│:5432 │ │ :6379  │ │:9091 │ │  :8000   │
-└──────┘ └────────┘ └──────┘ └──────────┘
+│         Port: 8080, 8088, 9000              │
+└──┬─────────┬─────────┬───────────────────────┘
+   │         │         │
+   ▼         ▼         ▼
+┌──────┐ ┌────────┐ ┌──────┐
+│ DB   │ │ Redis  │ │Media │
+│(PG)  │ │        │ │Engine│
+│:5432 │ │ :6379  │ │:9091 │
+└──────┘ └────────┘ └──────┘
 ```
 
 ### Service Details
@@ -304,26 +291,28 @@ services:
 #### 1. Grimnir Radio (Control Plane)
 
 **Container:** `grimnir-radio`
-**Ports:** 8080 (HTTP API), 9000 (metrics)
-**Purpose:** REST API, scheduler, authentication, playout coordinator
+**Ports:** 8080 (HTTP API), 8088 (built-in stream relay), 9000 (metrics)
+**Purpose:** REST API, scheduler, authentication, playout coordinator, stream relay
 
 **Endpoints:**
 - `GET /healthz` - Health check
 - `GET /api/v1/*` - REST API
 - `GET /metrics` - Prometheus metrics
 - `WS /api/v1/events` - WebSocket event stream
+- `GET /stream/*` - Built-in stream relay (port 8088, listener-facing)
 
 #### 2. Media Engine
 
 **Container:** `grimnir-mediaengine`
 **Ports:** 9091 (gRPC), 9092 (metrics)
-**Purpose:** Audio processing, GStreamer pipelines, DSP
+**Purpose:** Audio processing, GStreamer pipelines, DSP, stream output
 
 **Features:**
 - Crossfading with cue points
 - Loudness normalization (EBU R128)
 - AGC, compression, limiting
 - Live input routing
+- Built-in stream output
 - Webstream relay with failover
 
 #### 3. PostgreSQL
@@ -342,19 +331,23 @@ services:
 
 **Volume:** `redis-data` (persistent with AOF)
 
-#### 5. Icecast2
-
-**Container:** `grimnir-icecast`
-**Ports:** 8000
-**Purpose:** HTTP streaming server for audio broadcast
-
-**Volume:** `icecast-logs` (logs)
-
-**Admin URL:** http://localhost:8000/admin
-
 ---
 
 ## Advanced Usage
+
+### Production Server Management
+
+On production servers, always use the `./grimnir` wrapper script rather than raw `docker compose` commands. The wrapper handles the correct compose file ordering.
+
+```bash
+# All commands run from /srv/docker/grimnir_radio on the server
+./grimnir up -d          # Start services
+./grimnir down           # Stop services
+./grimnir pull           # Pull latest images
+./grimnir logs -f        # Follow logs
+./grimnir ps             # Show status
+./grimnir reset-db       # Reset database to fresh state (DESTRUCTIVE)
+```
 
 ### Multi-Instance Deployment
 
@@ -595,7 +588,6 @@ docker-compose logs -f
 # View specific service logs
 docker-compose logs -f grimnir
 docker-compose logs -f mediaengine
-docker-compose logs -f icecast
 
 # Check health
 docker-compose exec grimnir curl -f http://localhost:8080/healthz
@@ -643,24 +635,24 @@ docker-compose exec grimnir nc -zv mediaengine 9091
 docker-compose logs mediaengine
 ```
 
-#### 3. Icecast Not Accessible
+#### 3. Built-in Stream Not Accessible
 
-**Error:** `connection refused on port 8000`
+**Error:** `connection refused on port 8088`
 
 **Solution:**
 
 ```bash
-# Check icecast is running
-docker-compose ps icecast
+# Check control plane is running
+docker-compose ps grimnir
 
 # Check port binding
-docker-compose port icecast 8000
+docker-compose port grimnir 8088
 
 # Test connection
-curl -I http://localhost:8000/status.xsl
+curl -I http://localhost:8088
 
 # Check logs
-docker-compose logs icecast
+docker-compose logs grimnir
 ```
 
 #### 4. Port Already in Use
@@ -789,7 +781,6 @@ Before deploying to production:
 - [ ] Test disaster recovery procedure
 - [ ] Document runbooks for common issues
 - [ ] Enable multi-instance deployment for HA
-- [ ] Configure CDN for Icecast streams (optional)
 - [ ] Set up automated updates (Watchtower)
 
 ---
@@ -807,7 +798,7 @@ Before deploying to production:
 
 ## License
 
-Grimnir Radio is licensed under the GNU Affero General Public License v3.0 or later.
+Grimnir Radio is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
 
 See [LICENSE](../LICENSE) for full text.
 
