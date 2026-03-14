@@ -16,6 +16,7 @@
 - [Scheduling Guide](Scheduling-Guide)
 - [Smart Blocks](Smart-Blocks)
 - [Clock Scheduling](Clock-Scheduling)
+- [Clock Templates vs. Smart Blocks](Clock-vs-Smart-Block)
 
 **Deployment**
 - [Docker Deployment](Docker-Deployment)
